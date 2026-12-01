@@ -629,8 +629,15 @@ function renderizarConceptos() {
 
         const celdaNombre = document.createElement("td");
 
-        const nombre = document.createElement("strong");
-        nombre.textContent = concepto.nombre;
+        const nombre = document.createElement("input");
+        nombre.type = "text";
+        nombre.value = concepto.nombre;
+        nombre.className = "cotizacion-nombre-editable";
+        nombre.placeholder = "Nombre del concepto";
+
+        nombre.addEventListener("input", () => {
+            conceptos[index].nombre = nombre.value;
+        });
 
         const tipo = document.createElement("small");
         tipo.textContent = concepto.tipo;

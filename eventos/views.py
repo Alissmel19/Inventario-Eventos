@@ -1066,6 +1066,8 @@ def nueva_cotizacion(request):
                     cantidad_adultos=personas,
 
                     cantidad_ninos=cantidad_ninos,
+
+                    total_invitados=personas + cantidad_ninos,
                     
                     observaciones=observaciones,
                     
@@ -2841,7 +2843,10 @@ def pdf_cotizacion(request, cotizacion_id):
             Paragraph("<b>Correo</b>", estilos["ReporteTexto"]),
             Paragraph(texto(cliente.correo), estilos["ReporteTexto"]),
             Paragraph("<b>Invitados</b>", estilos["ReporteTexto"]),
-            Paragraph(str(evento.total_invitados or 0), estilos["ReporteTexto"]),
+            Paragraph(
+                str((evento.cantidad_adultos or 0) + (evento.cantidad_ninos or 0)),
+                estilos["ReporteTexto"]
+            ),
         ],
     ]
 
@@ -3188,29 +3193,7 @@ def pdf_cotizacion(request, cotizacion_id):
         contenido.append(Paragraph(texto(evento.observaciones), estilos["ReporteTexto"]))
         # Restricciones y condiciones del evento.
 
-    contenido.append(Spacer(1, 14))
-    contenido.append(Paragraph(
-        "Gracias por considerar a BERAKÁ para su evento.",
-        ParagraphStyle(
-            "ReporteCierre",
-            parent=estilos["Normal"],
-            alignment=TA_CENTER,
-            textColor=verde,
-            fontName="Helvetica-Bold",
-            fontSize=9,
-        ),
-    ))
-    contenido.append(Spacer(1, 3))
-    contenido.append(Paragraph(
-        "Reporte generado por el sistema de cotizaciones de BERAKÁ.",
-        ParagraphStyle(
-            "ReportePie",
-            parent=estilos["Normal"],
-            alignment=TA_CENTER,
-            textColor=gris,
-            fontSize=7,
-        ),
-    ))
+    
         # Restricciones y condiciones del evento.
     restricciones = RestriccionesCotizacion.objects.filter(
         estado=True
@@ -3235,6 +3218,31 @@ def pdf_cotizacion(request, cotizacion_id):
                 )
             )
             contenido.append(Spacer(1, 5))
+
+        contenido.append(Spacer(1, 14))
+        contenido.append(Spacer(1, 14))
+        contenido.append(Paragraph(
+            "Gracias por considerar a BERAKÁ para su evento.",
+            ParagraphStyle(
+                "ReporteCierre",
+                parent=estilos["Normal"],
+                alignment=TA_CENTER,
+                textColor=verde,
+                fontName="Helvetica-Bold",
+                fontSize=9,
+            ),
+        ))
+        contenido.append(Spacer(1, 3))
+        contenido.append(Paragraph(
+            "Reporte generado por el sistema de cotizaciones de BERAKÁ.",
+            ParagraphStyle(
+                "ReportePie",
+                parent=estilos["Normal"],
+                alignment=TA_CENTER,
+                textColor=gris,
+                fontSize=7,
+            ),
+        ))
 
     documento.build(contenido)
 

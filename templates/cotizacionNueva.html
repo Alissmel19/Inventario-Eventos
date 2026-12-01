@@ -82,7 +82,22 @@ Nueva Cotización | Beraká
     [hidden] {
         display: none !important;
     }
-</style>
+    .cotizacion-nombre-editable {
+    width: 100%;
+    min-width: 260px;
+    padding: 7px 9px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-weight: 600;
+    color: #263b32;
+    background: #fff;
+    }
+
+    .cotizacion-nombre-editable:focus {
+        outline: none;
+        border-color: #536b50;
+    }
+    </style>
 {% endblock %}
 
 
@@ -228,13 +243,14 @@ Nueva Cotización | Beraká
 
         <div class="form-row">
         <div class="form-group">
-            <label for="cantidad_personas">
+            <label for="personas">
                 Cantidad de personas
             </label>
+
             <input
                 type="number"
-                id="cantidad_personas"
-                name="cantidad_personas"
+                id="personas"
+                name="personas"
                 min="1"
                 value="50"
                 required
