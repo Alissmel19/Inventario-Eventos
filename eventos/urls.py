@@ -55,5 +55,50 @@ urlpatterns = [
         views.rechazar_reserva_web,
         name="rechazar_reserva_web"
     ),
+        path(
+        "cotizaciones/",
+        views.lista_cotizaciones,
+        name="lista_cotizaciones"
+    ),
+    path(
+    "cotizaciones/<int:cotizacion_id>/editar/",
+    views.editar_cotizacion,
+    name="editar_cotizacion"
+),
+
+    path(
+        "cotizaciones/<int:cotizacion_id>/",
+        views.detalle_cotizacion,
+        name="detalle_cotizacion"
+    ),
+
+    path(
+        "cotizaciones/<int:cotizacion_id>/estado/",
+        views.actualizar_estado_cotizacion,
+        name="actualizar_estado_cotizacion"
+    ),
+
+    path(
+        "cotizaciones/<int:cotizacion_id>/editar/",
+        views.editar_cotizacion,
+        name="editar_cotizacion"
+    ),
+
+    path(
+        "cotizaciones/<int:cotizacion_id>/eliminar/",
+        views.eliminar_cotizacion,
+        name="eliminar_cotizacion"
+    ),
+    path(
+        "hospedaje/calendario/",
+        views.pagina_calendario_hospedaje,
+        name="pagina_calendario_hospedaje"
+    ),
+
+    path(
+        "hospedaje/calendario/datos/",
+        views.calendario_hospedaje,
+        name="calendario_hospedaje_datos"
+    ),
 
 ]

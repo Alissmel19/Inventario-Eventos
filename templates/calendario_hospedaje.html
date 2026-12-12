@@ -1,0 +1,615 @@
+
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<style>
+.cal-page {
+    max-width: 1250px;
+    margin: 30px auto;
+    padding: 20px;
+    color: #294536;
+}
+
+.cal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.cal-header h2 {
+    margin: 0;
+    font-size: 27px;
+    font-weight: 700;
+}
+
+.cal-subtitle {
+    color: #777;
+    margin-top: 6px;
+}
+
+.cal-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cal-controls button {
+    border: 1px solid #d9dfd9;
+    background: white;
+    color: #294536;
+    padding: 9px 15px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.cal-controls button:hover {
+    background: #edf3ee;
+}
+
+#mesActual {
+    min-width: 155px;
+    text-align: center;
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.cal-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.cal-card {
+    background: white;
+    border: 1px solid #e5e9e5;
+    border-radius: 12px;
+    padding: 17px;
+}
+
+.cal-card span {
+    display: block;
+    color: #777;
+    font-size: 13px;
+}
+
+.cal-card strong {
+    display: block;
+    font-size: 25px;
+    margin-top: 7px;
+}
+
+.cal-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr);
+    gap: 20px;
+}
+
+.cal-calendar,
+.cal-details {
+    background: white;
+    border: 1px solid #e5e9e5;
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.cal-weekday {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #777;
+    padding: 10px 0;
+}
+
+.cal-day {
+    min-height: 88px;
+    border: 1px solid #e6ebe6;
+    border-radius: 9px;
+    background: #f4f8f4;
+    padding: 9px;
+    cursor: pointer;
+    text-align: left;
+    color: #294536;
+}
+
+.cal-day:hover {
+    border-color: #234d3a;
+}
+
+.cal-day.empty {
+    background: transparent;
+    border: none;
+    cursor: default;
+}
+
+.cal-day.occupied {
+    background: #fff0ef;
+    border-color: #e7a5a1;
+}
+
+.cal-day.selected {
+    outline: 2px solid #234d3a;
+}
+
+.cal-day.today .day-number {
+    background: #234d3a;
+    color: white;
+    border-radius: 50%;
+    padding: 4px 8px;
+}
+
+.day-number {
+    font-weight: 700;
+}
+
+.day-status {
+    display: block;
+    margin-top: 12px;
+    font-size: 11px;
+    line-height: 1.3;
+    font-weight: 600;
+}
+
+.occupied .day-status {
+    color: #b52f2a;
+}
+
+.free .day-status {
+    color: #39804e;
+}
+
+.cal-legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    font-size: 12px;
+    color: #666;
+}
+
+.legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+}
+
+.dot-red { background: #d94b45; }
+.dot-green { background: #39804e; }
+
+.cal-details h3 {
+    margin: 0 0 5px;
+    font-size: 18px;
+}
+
+.details-date {
+    color: #777;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+.reservation-item {
+    border: 1px solid #ececec;
+    border-left: 4px solid #d94b45;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.reservation-item strong {
+    display: block;
+    margin-bottom: 6px;
+}
+
+.reservation-item p {
+    margin: 4px 0;
+    font-size: 13px;
+    color: #666;
+}
+
+.empty-reservations {
+    padding: 25px 10px;
+    text-align: center;
+    color: #39804e;
+    background: #f1f7f1;
+    border-radius: 9px;
+}
+
+
+.reservation-payments {
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid #e7e1d5;
+    border-radius: 9px;
+    background: #f8f6ef;
+}
+.reservation-payments p {
+    margin: 5px 0;
+}
+.payments-heading {
+    display: block;
+    color: #234d3a;
+    margin-bottom: 7px;
+}
+.payment-balance {
+    color: #234d3a;
+    font-weight: 700;
+}
+.reservation-observations {
+    padding: 9px 11px;
+    border-left: 3px solid #c6a45b;
+    background: #fcfbf7;
+    border-radius: 5px;
+}
+
+@media(max-width: 850px) {
+    .cal-main {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media(max-width: 550px) {
+    .cal-page {
+        padding: 10px;
+    }
+
+    .cal-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .cal-calendar {
+        padding: 8px;
+    }
+
+    .cal-grid {
+        gap: 3px;
+    }
+
+    .cal-day {
+        min-height: 65px;
+        padding: 5px;
+    }
+
+    .day-status {
+        font-size: 9px;
+        margin-top: 7px;
+    }
+
+    .cal-weekday {
+        font-size: 10px;
+    }
+}
+</style>
+
+<div class="cal-page">
+
+    <div class="cal-header">
+        <div>
+            <h2>Calendario de hospedaje</h2>
+            <div class="cal-subtitle">
+                Consulta las habitaciones ocupadas y las reservas del mes.
+            </div>
+        </div>
+
+        <div class="cal-controls">
+            <button id="mesAnterior" type="button">‹</button>
+            <span id="mesActual"></span>
+            <button id="mesSiguiente" type="button">›</button>
+            <button id="mesHoy" type="button">Hoy</button>
+        </div>
+    </div>
+
+    <div class="cal-summary">
+        <div class="cal-card">
+            <span>Habitaciones disponibles</span>
+            <strong id="totalDisponibles">0</strong>
+        </div>
+        <div class="cal-card">
+            <span>Habitaciones ocupadas hoy</span>
+            <strong id="ocupadasHoy">0</strong>
+        </div>
+        <div class="cal-card">
+            <span>Reservas del mes</span>
+            <strong id="reservasMes">0</strong>
+        </div>
+    </div>
+
+    <div class="cal-main">
+        <section class="cal-calendar">
+            <div class="cal-grid" id="calendario">
+                <div class="cal-weekday">Lun</div>
+                <div class="cal-weekday">Mar</div>
+                <div class="cal-weekday">Mié</div>
+                <div class="cal-weekday">Jue</div>
+                <div class="cal-weekday">Vie</div>
+                <div class="cal-weekday">Sáb</div>
+                <div class="cal-weekday">Dom</div>
+            </div>
+
+            <div class="cal-legend">
+                <span><i class="legend-dot dot-red"></i> Día con habitaciones ocupadas</span>
+                <span><i class="legend-dot dot-green"></i> Día disponible</span>
+            </div>
+        </section>
+
+        <aside class="cal-details">
+            <h3>Reservas del día</h3>
+            <div class="details-date" id="fechaSeleccionada">
+                Selecciona un día del calendario.
+            </div>
+            <div id="detalleReservas">
+                <div class="empty-reservations">
+                    Selecciona una fecha para ver sus reservas.
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<script>
+(() => {
+    const endpoint = "{% url 'calendario_hospedaje_datos' %}";
+
+    const calendario = document.getElementById("calendario");
+    const mesActual = document.getElementById("mesActual");
+    const detalleReservas = document.getElementById("detalleReservas");
+    const fechaSeleccionada = document.getElementById("fechaSeleccionada");
+
+    const hoy = new Date();
+    let anio = hoy.getFullYear();
+    let mes = hoy.getMonth() + 1;
+    let reservas = [];
+    let unidades = [];
+    let fechaActiva = hoy.toISOString().slice(0, 10);
+
+    const formatoFecha = fecha => {
+        const [y, m, d] = fecha.split("-").map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString("es-SV", {
+            day: "numeric",
+            month: "long",
+            year: "numeric"
+        });
+    };
+
+    const fechaISO = (y, m, d) =>
+        `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+    const dinero = valor => new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD"
+    }).format(Number(valor || 0));
+
+    function reservasDeDia(fecha) {
+        return reservas.filter(r =>
+            r.entrada <= fecha && fecha < r.salida
+        );
+    }
+
+    function mostrarDetalle(fecha) {
+        fechaActiva = fecha;
+        const lista = reservasDeDia(fecha);
+
+        fechaSeleccionada.textContent = formatoFecha(fecha);
+        detalleReservas.innerHTML = "";
+
+        if (!lista.length) {
+            detalleReservas.innerHTML =
+                '<div class="empty-reservations">No hay habitaciones ocupadas este día.</div>';
+            return;
+        }
+
+        lista.forEach(r => {
+            const item = document.createElement("div");
+            item.className = "reservation-item";
+
+            const titulo = document.createElement("strong");
+            titulo.textContent = r.habitacion;
+
+            const cliente = document.createElement("p");
+            cliente.textContent = `Cliente: ${r.cliente || "Sin nombre"}`;
+
+            const codigo = document.createElement("p");
+            codigo.textContent = `Reserva: ${r.codigo}`;
+
+            const fechas = document.createElement("p");
+            fechas.textContent = `Entrada: ${formatoFecha(r.entrada)} · Salida: ${formatoFecha(r.salida)}`;
+
+            const tipo = document.createElement("p");
+            tipo.textContent = `Tipo: ${r.tipo || "No especificado"}`;
+
+            const huespedes = document.createElement("p");
+            huespedes.textContent = `Huéspedes: ${r.huespedes ?? 0}`;
+
+            const total = Number(r.total || 0);
+            const abonado = Number(r.total_aprobado || 0);
+            const pendienteValidacion = Number(r.total_pendiente_validacion || 0);
+            const saldo = Math.max(0, total - abonado);
+
+            const controlPagos = document.createElement("div");
+            controlPagos.className = "reservation-payments";
+
+            const tituloPagos = document.createElement("strong");
+            tituloPagos.textContent = "Control de pagos";
+            controlPagos.className = "payments-heading";
+
+            const totalLinea = document.createElement("p");
+            totalLinea.textContent = `Total de reserva: ${dinero(total)}`;
+
+            const abonadoLinea = document.createElement("p");
+            abonadoLinea.textContent = `Abonado (aprobado): ${dinero(abonado)}`;
+
+            const pendienteLinea = document.createElement("p");
+        
+
+            const saldoLinea = document.createElement("p");
+            saldoLinea.className = "payment-balance";
+            saldoLinea.textContent = `Saldo por cobrar: ${dinero(saldo)}`;
+
+            controlPagos.append(
+                tituloPagos, totalLinea, abonadoLinea,
+                pendienteLinea, saldoLinea
+            );
+
+            const estado = document.createElement("p");
+            estado.textContent = `Estado: ${r.estado || "Reservada"}`;
+
+            item.append(titulo, tipo, cliente, codigo, fechas, huespedes, controlPagos, estado);
+
+            if (r.observaciones) {
+                const observaciones = document.createElement("p");
+                observaciones.className = "reservation-observations";
+                observaciones.textContent = `Observaciones: ${r.observaciones}`;
+                item.appendChild(observaciones);
+            }
+
+            detalleReservas.appendChild(item);
+        });
+    }
+
+    function dibujarCalendario() {
+        calendario.innerHTML = `
+            <div class="cal-weekday">Lun</div>
+            <div class="cal-weekday">Mar</div>
+            <div class="cal-weekday">Mié</div>
+            <div class="cal-weekday">Jue</div>
+            <div class="cal-weekday">Vie</div>
+            <div class="cal-weekday">Sáb</div>
+            <div class="cal-weekday">Dom</div>
+        `;
+
+        const primerDia = new Date(anio, mes - 1, 1);
+        const diasMes = new Date(anio, mes, 0).getDate();
+        const desplazamiento = (primerDia.getDay() + 6) % 7;
+
+        mesActual.textContent = primerDia.toLocaleDateString("es-SV", {
+            month: "long",
+            year: "numeric"
+        });
+
+        for (let i = 0; i < desplazamiento; i++) {
+            const vacio = document.createElement("div");
+            vacio.className = "cal-day empty";
+            calendario.appendChild(vacio);
+        }
+
+        let ocupadasHoy = 0;
+
+        for (let dia = 1; dia <= diasMes; dia++) {
+            const fecha = fechaISO(anio, mes, dia);
+            const lista = reservasDeDia(fecha);
+            const ocupadas = new Set(lista.map(r => r.id_unidad)).size;
+            const libres = Math.max(0, unidades.length - ocupadas);
+
+            if (fecha === fechaISO(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate())) {
+                ocupadasHoy = ocupadas;
+            }
+
+            const celda = document.createElement("button");
+            celda.type = "button";
+            celda.className = "cal-day " + (ocupadas ? "occupied" : "free");
+
+            if (fecha === fechaActiva) celda.classList.add("selected");
+            if (fecha === fechaISO(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate())) {
+                celda.classList.add("today");
+            }
+
+            const numero = document.createElement("span");
+            numero.className = "day-number";
+            numero.textContent = dia;
+
+            const estado = document.createElement("span");
+            estado.className = "day-status";
+            estado.textContent = ocupadas
+                ? `${ocupadas} ocupada(s)`
+                : `${libres} libre(s)`;
+
+            celda.append(numero, estado);
+
+            celda.addEventListener("click", () => {
+                mostrarDetalle(fecha);
+                dibujarCalendario();
+            });
+
+            calendario.appendChild(celda);
+        }
+
+        document.getElementById("ocupadasHoy").textContent = ocupadasHoy;
+        document.getElementById("totalDisponibles").textContent =
+            Math.max(0, unidades.length - ocupadasHoy);
+
+        document.getElementById("reservasMes").textContent = reservas.length;
+    }
+
+    async function cargarCalendario() {
+        detalleReservas.innerHTML = "Cargando reservas...";
+
+        try {
+            const respuesta = await fetch(
+                `${endpoint}?anio=${anio}&mes=${mes}`
+            );
+
+            const data = await respuesta.json();
+
+            if (!respuesta.ok || !data.ok) {
+                throw new Error(data.error || "No se pudo cargar el calendario.");
+            }
+
+            reservas = data.reservas || [];
+            unidades = data.unidades || [];
+
+            dibujarCalendario();
+
+            const diasMes = new Date(anio, mes, 0).getDate();
+            if (!reservasDeDia(fechaActiva).length) {
+                mostrarDetalle(fechaActiva);
+            } else {
+                mostrarDetalle(fechaActiva);
+            }
+
+        } catch (error) {
+            detalleReservas.textContent = error.message;
+        }
+    }
+
+    document.getElementById("mesAnterior").addEventListener("click", () => {
+        mes--;
+        if (mes < 1) {
+            mes = 12;
+            anio--;
+        }
+        fechaActiva = fechaISO(anio, mes, 1);
+        cargarCalendario();
+    });
+
+    document.getElementById("mesSiguiente").addEventListener("click", () => {
+        mes++;
+        if (mes > 12) {
+            mes = 1;
+            anio++;
+        }
+        fechaActiva = fechaISO(anio, mes, 1);
+        cargarCalendario();
+    });
+
+    document.getElementById("mesHoy").addEventListener("click", () => {
+        anio = hoy.getFullYear();
+        mes = hoy.getMonth() + 1;
+        fechaActiva = fechaISO(anio, mes, hoy.getDate());
+        cargarCalendario();
+    });
+
+    cargarCalendario();
+})();
+</script>
+{% endblock %}

@@ -373,7 +373,7 @@ main {
 
             <h1>Registrar pago</h1>
 
-            <p>Gestiona anticipos, abonos y comprobantes de tus cotizaciones.</p>
+            <p>Gestiona anticipos, abonos y comprobantes de eventos y reservas de hospedaje.</p>
 
         </div>
 
@@ -383,7 +383,7 @@ main {
 
             <i class="bi bi-shield-check me-2"></i>
 
-            Los pagos registrados quedarán pendientes de validación hasta que el personal confirme la recepción del dinero.
+            Los pagos de eventos quedan pendientes de validación. Los pagos de hospedaje se registran como aprobados automáticamente.
 
         </div>
 
@@ -437,7 +437,7 @@ main {
 
                         <div class="col-md-6">
 
-                            <label class="form-label" for="cotizacion_id">Cotización aceptada *</label>
+                            <label class="form-label" for="cotizacion_id">Evento o reserva *</label>
 
                             <select class="form-select" id="cotizacion_id"
 
@@ -445,27 +445,22 @@ main {
 
                                 <option value="">Selecciona una cotización</option>
 
-
-
-                                
-                                {% for item in datos_cotizaciones %}
+                                {% for item in datos_operaciones %}
                                     <option
-                                        value="{{ item.cotizacion.cotizacion_id }}"
+                                        value="{{ item.valor }}"
                                         data-categoria="{{ item.categoria }}"
-                                        data-total="{{ item.cotizacion.total }}"
+                                        data-total="{{ item.total }}"
                                         data-total-aprobado="{{ item.total_aprobado }}"
-                                        data-total-pendiente="{{ item.total_pendiente_validacion }}"
-                                        data-disponible="{{ item.monto_disponible_registrar }}">
-                                        {{ item.categoria }} —
-                                        {{ item.cotizacion.numero_cotizacion }} —
-                                        ${{ item.cotizacion.total }}
+                                        data-total-pendiente="{{ item.total_pendiente }}"
+                                        data-disponible="{{ item.disponible }}">
+                                        {{ item.categoria }} — {{ item.referencia }} — {{ item.cliente }}{{ item.estancia|default:"" }} — ${{ item.total }}
                                     </option>
                                 {% endfor %}
 
 
                             </select>
 
-                            <small class="text-muted">Solo aparecen cotizaciones aceptadas.</small>
+                            <small class="text-muted">Eventos con cotización aceptada y reservas de hospedaje activas.</small>
 
                         </div>
 
@@ -475,7 +470,7 @@ main {
 
                             <div class="summary-box">
 
-                                <div class="summary-label">Total de la cotización</div>
+                                <div class="summary-label">Total de la operación</div>
 
                                 <div class="summary-value" id="totalCotizacion">$0.00</div>
 
@@ -603,7 +598,7 @@ main {
 
                             <small class="text-muted" id="ayudaMonto">
 
-                                Selecciona una cotización para calcular el anticipo.
+                                Selecciona un evento o reserva para calcular el anticipo.
 
                             </small>
 
@@ -619,7 +614,9 @@ main {
 
                                 <span class="status-badge">
 
-                                    <i class="bi bi-clock-history me-1"></i>Pendiente de validación
+                                    <span id="estadoRegistro" class="status-badge">
+                                        Selecciona una operación
+                                    </span>
 
                                 </span>
 
@@ -783,78 +780,69 @@ main {
         }).format(valor || 0);
 
     }
+    function actualizarResumen() {
+        const opcion = selector.options[selector.selectedIndex];
+        const estadoRegistro = document.getElementById("estadoRegistro");
 
+        const total = Number(opcion?.dataset.total || 0);
+        const anticipo = total * 0.5;
+        const aprobados = Number(opcion?.dataset.totalAprobado || 0);
+        const pendientes = Number(opcion?.dataset.totalPendiente || 0);
 
+        const esHospedaje = opcion?.dataset.categoria === "Hospedaje";
 
-    
-function actualizarResumen() {
-    const opcion = selector.options[selector.selectedIndex];
+        const saldoPendiente = Math.max(0, total - aprobados);
+        const disponible = Math.max(0, total - aprobados - pendientes);
 
-    const total = Number(opcion?.dataset.total || 0);
-    const anticipo = total * 0.5;
-    const aprobados = Number(opcion?.dataset.totalAprobado || 0);
-    const pendientes = Number(opcion?.dataset.totalPendiente || 0);
-    const saldoPendiente = Math.max(0, total - aprobados);
-    const disponible = Math.max(0, total - aprobados - pendientes);
+        document.getElementById("totalCotizacion").textContent = dinero(total);
+        document.getElementById("anticipoRequerido").textContent = dinero(anticipo);
+        document.getElementById("saldoCotizacion").textContent = dinero(disponible);
+        document.getElementById("pagosAprobados").textContent = dinero(aprobados);
+        document.getElementById("pagosPendientes").textContent = dinero(pendientes);
 
-    document.getElementById("totalCotizacion").textContent =
-        dinero(total);
+        monto.max = disponible.toFixed(2);
 
-    document.getElementById("anticipoRequerido").textContent =
-        dinero(anticipo);
+        document.getElementById("ayudaMonto").textContent =
+            total > 0
+                ? "Anticipo inicial sugerido: " + dinero(anticipo)
+                : "Selecciona una operación para calcular el anticipo.";
 
-    document.getElementById("saldoCotizacion").textContent =
-        dinero(disponible);
-
-    document.getElementById("pagosAprobados").textContent =
-        dinero(aprobados);
-
-    document.getElementById("pagosPendientes").textContent =
-        dinero(pendientes);
-
-    monto.max = disponible.toFixed(2);
-
-    document.getElementById("ayudaMonto").textContent =
-        total > 0
-            ? "Anticipo inicial sugerido: " + dinero(anticipo)
-            : "Selecciona una cotización para calcular el anticipo.";
+        if (estadoRegistro) {
+            if (esHospedaje) {
+                estadoRegistro.textContent = "Aprobado automáticamente";
+                estadoRegistro.style.background = "#d9eadf";
+                estadoRegistro.style.color = "#234d3a";
+            } else if (opcion?.dataset.categoria === "Evento") {
+                estadoRegistro.textContent = "Pendiente de validación";
+                estadoRegistro.style.background = "#fff0cf";
+                estadoRegistro.style.color = "#896621";
+            } else {
+                estadoRegistro.textContent = "Selecciona una operación";
+            }
+        }
     }
 
-
     function filtrarCategorias() {
-
-        const valor = categoria.value;
-
-
+        const valor = (categoria.value || "").trim().toLowerCase();
 
         Array.from(selector.options).forEach((opcion, indice) => {
-
             if (indice === 0) {
-
                 opcion.hidden = false;
-
                 return;
-
             }
 
+            const categoriaOpcion = (
+                opcion.dataset.categoria || ""
+            ).trim().toLowerCase();
 
-
-            opcion.hidden = valor !== "" && opcion.dataset.categoria !== valor;
-
+            opcion.hidden = valor !== "" && categoriaOpcion !== valor;
         });
 
-
-
         if (selector.selectedOptions[0]?.hidden) {
-
             selector.value = "";
-
         }
 
-
-
         actualizarResumen();
-
     }
 
 

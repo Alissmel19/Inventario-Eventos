@@ -417,30 +417,25 @@ class HabitacionesUnidades(models.Model):
 
 class Hospedaje(models.Model):
     id_hospedaje = models.AutoField(primary_key=True)
-    total = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        blank=True,
-        null=True
-    )
-    fecha = models.DateTimeField(
-        blank=True,
-        null=True
-    )
+    total = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    fecha = models.DateTimeField(blank=True, null=True)
     cliente = models.ForeignKey(
-        'Clientes',
-        models.DO_NOTHING,
-        db_column='cliente_id',
-        blank=True,
-        null=True
+        'Clientes', models.DO_NOTHING,
+        db_column='cliente_id', blank=True, null=True
     )
     cotizacion = models.ForeignKey(
-        'Cotizaciones',
-        models.DO_NOTHING,
-        db_column='cotizacion_id',
-        blank=True,
-        null=True
+        'Cotizaciones', models.DO_NOTHING,
+        db_column='cotizacion_id', blank=True, null=True
     )
+    numero_factura = models.CharField(max_length=100, blank=True, null=True)
+    cantidad_huespedes = models.IntegerField(default=1)
+    otros_cargos = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    estado = models.CharField(max_length=30, default='Reservada')
+    metodo_pago = models.ForeignKey(
+        'MetodosPago', models.DO_NOTHING,
+        db_column='metodo_pago_id', blank=True, null=True
+    )
+    observaciones = models.TextField(blank=True, null=True)
 
     class Meta:
         managed = False
@@ -478,6 +473,13 @@ class Pagos(models.Model):
     pago_id = models.AutoField(primary_key=True)
 
     # Relaciones existentes
+    hospedaje = models.ForeignKey(
+    'Hospedaje',
+    models.DO_NOTHING,
+    db_column='hospedaje_id',
+    blank=True,
+    null=True
+    )
   
     evento = models.ForeignKey(
         Eventos,
@@ -499,6 +501,14 @@ class Pagos(models.Model):
         'Cotizaciones',
         models.DO_NOTHING,
         db_column='cotizacion_id',
+        blank=True,
+        null=True
+    )
+
+    hospedaje = models.ForeignKey(
+        'Hospedaje',
+        models.DO_NOTHING,
+        db_column='hospedaje_id',
         blank=True,
         null=True
     )

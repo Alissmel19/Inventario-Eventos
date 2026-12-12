@@ -137,6 +137,12 @@
                         <i class="bi bi-building"></i> Hospedaje
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.resolver_match.url_name == 'pagina_calendario_hospedaje' %}active{% endif %}"
+                    href="{% url 'pagina_calendario_hospedaje' %}">
+                        <i class="bi bi-calendar3"></i> Calendario
+                    </a>
+                </li>
                 <!-- NUEVA OPCIÓN -->
                 <li class="nav-item">
                     <a class="nav-link {% if request.resolver_match.url_name == 'reservas_web' %}active{% endif %}"

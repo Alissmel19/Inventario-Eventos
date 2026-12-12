@@ -83,6 +83,10 @@
     .precio, #totalEstimado { color: #8b7136; font-weight: 700; }
     .resumen-linea { margin: 10px 0; }
     .nota { color: #6b706a; font-size: .92rem; }
+    .campos-reserva { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:18px; }
+    .campos-reserva select, .campos-reserva textarea { box-sizing:border-box; width:100%; min-height:44px; padding:10px 12px; border:1px solid #d6d9d4; border-radius:7px; background:#fff; color:#343a35; font-size:15px; }
+    .campos-reserva textarea { min-height:90px; resize:vertical; }
+    .campo-calculado { background:#f5f3ed !important; }
     @media (max-width: 600px) {
         .contenedor { width: min(100% - 22px, 1000px); padding-top: 25px; }
         .panel { padding: 18px; }
@@ -193,6 +197,32 @@
 
 
     <section class="panel">
+        <h2>Información adicional de la reserva</h2>
+        <div class="campos-reserva">
+            <div><label for="fechaReserva">Fecha de reserva</label><input type="date" id="fechaReserva" readonly class="campo-calculado"></div>
+            <div><label for="numeroFactura">Factura</label><input type="text" id="numeroFactura" maxlength="100" placeholder="Número de factura (si aplica)"></div>
+            <div><label for="cantidadHuespedes">Cantidad de huéspedes</label><input type="number" id="cantidadHuespedes" min="1" step="1" value="1" required></div>
+            <div><label for="tarifaNoche">Tarifa por noche ($)</label><input type="number" id="tarifaNoche" name="tarifa_noche" min="0" step="0.01" value="0.00" inputmode="decimal"></div>
+            <div><label for="otrosCargos">Otros cargos ($)</label><input type="number" id="otrosCargos" min="0" step="0.01" value="0.00"></div>
+            <div><label for="estadoReserva">Estado</label>
+                <input type="text" id="estadoReserva" value="Reservada" readonly class="campo-calculado">
+                <small class="campo-ayuda">Toda reserva nueva inicia como Reservada.</small>
+            </div>
+            <div><label for="formaPago">Forma de pago</label>
+                <select id="formaPago">
+                    <option value="">Sin registrar / pendiente de pago</option>
+                    {% for metodo in metodos_pago %}
+                    <option value="{{ metodo.metodo_pago_id }}">{{ metodo.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="grid-column:1/-1;"><label for="observacionesReserva">Observaciones</label>
+                <textarea id="observacionesReserva" maxlength="2000" placeholder="Indicaciones o comentarios de la reserva"></textarea>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
 
         <h2>2. Habitaciones disponibles</h2>
 
@@ -218,6 +248,8 @@
 
         </p>
 
+        <p class="resumen-linea">Tarifa por noche: <strong id="tarifaResumen">$0.00</strong></p>
+        <p class="resumen-linea">Otros cargos: <strong id="otrosCargosResumen">$0.00</strong></p>
         <p class="resumen-linea">Total estimado:
 
             <strong id="totalEstimado">$0.00</strong>
@@ -272,6 +304,11 @@ const entrada = document.getElementById("fechaEntrada");
 
 
     let habitaciones = [];
+    const fechaReserva = document.getElementById("fechaReserva");
+    const hoy = new Date();
+    fechaReserva.value = [hoy.getFullYear(), String(hoy.getMonth()+1).padStart(2,"0"), String(hoy.getDate()).padStart(2,"0")].join("-");
+    document.getElementById("otrosCargos").addEventListener("input", actualizarResumen);
+    document.getElementById("tarifaNoche").addEventListener("input", actualizarResumen);
 
 
 
@@ -469,24 +506,17 @@ const entrada = document.getElementById("fechaEntrada");
 
 
 
-        const total = seleccionadas.reduce((suma, h) => {
-
-            return suma + Number(h.dataset.precio) * noches;
-
-        }, 0);
-
-
+        const tarifaInput = document.getElementById("tarifaNoche");
+        const tarifaNoche = Math.max(0, Number(tarifaInput.value || 0));
+        const subtotal = tarifaNoche * noches;
+        const otrosCargos = Math.max(0, Number(document.getElementById("otrosCargos").value || 0));
+        const total = subtotal + otrosCargos;
 
         document.getElementById("totalNoches").textContent = noches;
-
-        document.getElementById("cantidadHabitaciones").textContent =
-
-            seleccionadas.length;
-
-        document.getElementById("totalEstimado").textContent =
-
-            `$${total.toFixed(2)}`;
-
+        document.getElementById("cantidadHabitaciones").textContent = seleccionadas.length;
+        document.getElementById("tarifaResumen").textContent = `$${tarifaNoche.toFixed(2)}`;
+        document.getElementById("otrosCargosResumen").textContent = `$${otrosCargos.toFixed(2)}`;
+        document.getElementById("totalEstimado").textContent = `$${total.toFixed(2)}`;
     }
 
 
@@ -562,6 +592,14 @@ async function guardarCotizacion() {
     datos.append("fecha_entrada", entrada.value);
 
     datos.append("fecha_salida", salida.value);
+    datos.append("fecha_reserva", document.getElementById("fechaReserva").value);
+    datos.append("numero_factura", document.getElementById("numeroFactura").value.trim());
+    datos.append("cantidad_huespedes", document.getElementById("cantidadHuespedes").value);
+    datos.append("tarifa_noche", document.getElementById("tarifaNoche").value);
+    datos.append("otros_cargos", document.getElementById("otrosCargos").value || "0");
+    datos.append("estado", document.getElementById("estadoReserva").value);
+    datos.append("metodo_pago_id", document.getElementById("formaPago").value);
+    datos.append("observaciones", document.getElementById("observacionesReserva").value.trim());
 
 
 

@@ -39,7 +39,7 @@ urlpatterns = [
 
     path(
         "hospedaje/guardar/",
-        views.guardar_cotizacion_hospedaje,
+        views.guardar_reserva_hospedaje,
         name="guardar_cotizacion_hospedaje",
     ),
 
@@ -91,10 +91,10 @@ urlpatterns = [
         views.subir_dte_pago,
         name="subir_dte_pago",
     ),
-        path(
-        "hospedaje/calendario/",
+    path(
+        "hospedaje/calendario/datos/",
         views.calendario_hospedaje,
-        name="calendario_hospedaje"
+        name="calendario_hospedaje_datos"
     ),
 
 

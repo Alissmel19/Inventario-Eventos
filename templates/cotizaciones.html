@@ -453,6 +453,7 @@
                         <th>Actualizar estado</th>
 
                         <th>Pagos</th>
+                        <th>Acciones</th>
 
                     </tr>
 
@@ -560,13 +561,33 @@
 
                             </td>
 
+                            <td>
+                                {% if item.categoria == "Evento" %}
+                                    <a href="{% url 'editar_cotizacion' item.cotizacion.cotizacion_id %}"
+                                    class="btn btn-sm btn-warning mb-1">
+                                        <i class="bi bi-pencil-square"></i> Editar
+                                    </a>
+                                {% endif %}
+
+                                <form method="POST"
+                                    action="{% url 'eliminar_cotizacion' item.cotizacion.cotizacion_id %}"
+                                    onsubmit="return confirm('¿Seguro que deseas eliminar esta cotización?');"
+                                    style="display:inline;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-danger">
+                                        <i class="bi bi-trash"></i> Eliminar
+                                    </button>
+                                </form>
+                            </td>
+
+
                         </tr>
 
                     {% empty %}
 
                         <tr>
 
-                            <td colspan="8">
+                            <td colspan="9">
 
                                 <div class="empty">
 

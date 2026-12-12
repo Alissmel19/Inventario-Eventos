@@ -115,7 +115,11 @@ Nueva Cotización | Beraká
         </span>
 
         <h1>
-            Nueva cotización
+            {% if modo_edicion %}
+                Editar cotización {{ cotizacion.numero_cotizacion }}
+            {% else %}
+                Nueva cotización
+            {% endif %}
         </h1>
 
         <p>
@@ -223,23 +227,49 @@ Nueva Cotización | Beraká
             >
         </div>
 
+                
         <div class="form-group">
-            <label for="horaInicio">Hora de inicio</label>
+            <label>Hora de inicio</label>
 
-            <input
-                type="time"
-                id="horaInicio"
-            >
+            <div class="time-picker">
+                <select id="horaInicioHora" class="form-control">
+                    <option value="">Hora</option>
+                </select>
+
+                <select id="horaInicioMinuto" class="form-control">
+                    <option value="">Minutos</option>
+                </select>
+
+                <select id="horaInicioPeriodo" class="form-control">
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                </select>
+            </div>
+
+            <input type="hidden" id="horaInicio">
         </div>
 
         <div class="form-group">
-            <label for="horaFin">Hora de finalización</label>
+            <label>Hora de finalización</label>
 
-            <input
-                type="time"
-                id="horaFin"
-            >
+            <div class="time-picker">
+                <select id="horaFinHora" class="form-control">
+                    <option value="">Hora</option>
+                </select>
+
+                <select id="horaFinMinuto" class="form-control">
+                    <option value="">Minutos</option>
+                </select>
+
+                <select id="horaFinPeriodo" class="form-control">
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                </select>
+            </div>
+
+            <input type="hidden" id="horaFin">
         </div>
+
 
         <div class="form-row">
         <div class="form-group">
@@ -872,12 +902,12 @@ Nueva Cotización | Beraká
     </button>
 
 
-    <button
-        type="button"
-        class="btn btn-gold"
-        onclick="generarCotizacion()"
-    >
-        Generar cotización
+    <button type="button" onclick="generarCotizacion()">
+        {% if modo_edicion %}
+            Guardar cambios
+        {% else %}
+            Generar cotización
+        {% endif %}
     </button>
 
 </div>
@@ -891,10 +921,70 @@ Nueva Cotización | Beraká
 
 {% block extra_js %}
 
+
+
 <script>
     window.PAQUETES_BERAKA = {{ paquetes_json|safe }};
 </script>
+<script>
+    window.EDITAR_COTIZACION = {{ datos_edicion|default:"null"|safe }};
+</script>
 
 <script src="{% static 'js/cotizacion.js' %}"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    function configurarHora(prefijo) {
+        const hora = document.getElementById(prefijo + "Hora");
+        const minuto = document.getElementById(prefijo + "Minuto");
+        const periodo = document.getElementById(prefijo + "Periodo");
+
+        const campoOculto = document.getElementById(
+            prefijo === "horaInicio" ? "horaInicio" : "horaFin"
+        );
+
+        for (let i = 1; i <= 12; i++) {
+            const opcion = document.createElement("option");
+            opcion.value = String(i).padStart(2, "0");
+            opcion.textContent = String(i).padStart(2, "0");
+            hora.appendChild(opcion);
+        }
+
+        for (let i = 0; i < 60; i++) {
+            const opcion = document.createElement("option");
+            opcion.value = String(i).padStart(2, "0");
+            opcion.textContent = String(i).padStart(2, "0");
+            minuto.appendChild(opcion);
+        }
+
+        function actualizarHora() {
+            if (!hora.value || !minuto.value) {
+                campoOculto.value = "";
+                return;
+            }
+
+            let hora24 = parseInt(hora.value, 10);
+
+            if (periodo.value === "AM" && hora24 === 12) {
+                hora24 = 0;
+            } else if (periodo.value === "PM" && hora24 !== 12) {
+                hora24 += 12;
+            }
+
+            campoOculto.value =
+                String(hora24).padStart(2, "0") + ":" + minuto.value;
+        }
+
+        hora.addEventListener("change", actualizarHora);
+        minuto.addEventListener("change", actualizarHora);
+        periodo.addEventListener("change", actualizarHora);
+    }
+
+    configurarHora("horaInicio");
+    configurarHora("horaFin");
+
+});
+</script>
 
 {% endblock %}

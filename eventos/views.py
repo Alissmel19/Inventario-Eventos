@@ -12,7 +12,7 @@ from .models import RestriccionesCotizacion
 from django.conf import settings
 from reportlab.platypus import Image
 from django.http import JsonResponse
-
+from datetime import date, datetime
 from django.db import transaction
 
 from django.utils import timezone
@@ -156,7 +156,7 @@ def login_view(request):
 # DASHBOARD GENERAL DaSGOEN 
 
 # ============================================================
-
+@login_required(login_url="/login/")
 def dashboard(request):
     hoy = timezone.localdate()
     anio = hoy.year
@@ -816,6 +816,107 @@ def detalle_evento(request, numero):
 
 # ============================================================
 
+def obtener_contexto_formulario_cotizacion():
+    areas = AreasEvento.objects.filter(
+        estado=True
+    ).order_by("nombre")
+
+    tipos_evento = TiposEvento.objects.filter(
+        estado=True
+    ).order_by("nombre")
+
+    platillos = Platillo.objects.all().order_by("nombre")
+    bebidas = Bebidas.objects.all().order_by("nombre")
+
+    categorias = sorted({
+        str(item.categoria.nombre).strip()
+        for item in list(platillos) + list(bebidas)
+        if getattr(item, "categoria", None) and item.categoria.nombre
+    } | {"Servicio"})
+
+    servicios = Servicios.objects.filter(
+        estado=True
+    ).order_by("nombre")
+
+    servicios_opcionales = ServiciosOpcionales.objects.all()
+
+    catalogo = []
+
+    for platillo in platillos:
+        catalogo.append({
+            "id": platillo.pk,
+            "grupo": "platillo",
+            "categoria_id": platillo.categoria_id,
+            "nombre": platillo.nombre,
+            "tipo": (
+                str(platillo.categoria.nombre)
+                if getattr(platillo, "categoria", None)
+                else "Platillo"
+            ),
+            "precio": platillo.precio or 0,
+            "unidad": "persona",
+        })
+
+    for bebida in bebidas:
+        catalogo.append({
+            "id": bebida.pk,
+            "grupo": "bebida",
+            "nombre": bebida.nombre,
+            "tipo": (
+                str(bebida.categoria.nombre)
+                if getattr(bebida, "categoria", None)
+                else "Bebida"
+            ),
+            "precio": bebida.precio or 0,
+            "unidad": "persona",
+        })
+
+    for servicio in servicios:
+        catalogo.append({
+            "id": servicio.pk,
+            "grupo": "servicio",
+            "nombre": servicio.nombre,
+            "tipo": "Servicio",
+            "precio": servicio.precio or 0,
+            "unidad": "evento",
+        })
+
+    variables = []
+
+    for item in servicios_opcionales:
+        variables.append({
+            "id": item.pk,
+            "nombre": item.nombre,
+            "grupo": "servicio",
+            "precio": float(item.precio or 0),
+            "unidad": "evento",
+        })
+
+    paquetes = obtener_paquetes()
+
+    return {
+        "areas": areas,
+        "lugares": list(areas.values_list("nombre", flat=True)),
+        "tipos_evento": list(
+            tipos_evento.values_list("nombre", flat=True)
+        ),
+        "platillos": platillos,
+        "bebidas": bebidas,
+        "servicios": servicios,
+        "servicios_opcionales": servicios_opcionales,
+        "catalogo": catalogo,
+        "variables": variables,
+        "categorias": categorias,
+        "paquetes": paquetes,
+        "paquetes_json": json.dumps(
+            paquetes,
+            default=str,
+            ensure_ascii=False
+        ),
+    }
+
+
+
 @login_required(login_url="login")
 
 def nueva_cotizacion(request):
@@ -1232,143 +1333,11 @@ def nueva_cotizacion(request):
 
     # GET: mostrar el formulario y cargar el catálogo
 
-  
-
-    areas = AreasEvento.objects.filter(
-
-        estado=True
-
-    ).order_by("nombre")
-
-    tipos_evento = TiposEvento.objects.filter(
-
-        estado=True
-
-    ).order_by("nombre")
-
-    platillos = Platillo.objects.all().order_by("nombre")
-
-    bebidas = Bebidas.objects.all().order_by("nombre")
-    # El filtro contempla categorías de platillos y bebidas.
-    categorias = sorted({
-        str(item.categoria.nombre).strip()
-        for item in list(platillos) + list(bebidas)
-        if getattr(item, "categoria", None) and item.categoria.nombre
-    } | {"Servicio"})
-
-    servicios = Servicios.objects.filter(
-
-        estado=True
-
-    ).order_by("nombre")
-
-    servicios_opcionales = ServiciosOpcionales.objects.all()
-
-    # Preparar el catálogo que utiliza cotizacionNueva.html
-
-    catalogo = []
-
-    for platillo in platillos:
-        catalogo.append({
-            "id": platillo.pk,
-            "grupo": "platillo",
-            "categoria_id": platillo.categoria_id,
-            "nombre": platillo.nombre,
-            "tipo": (
-                str(platillo.categoria.nombre)
-                if getattr(platillo, "categoria", None)
-                else "Platillo"
-            ),
-            "precio": platillo.precio or 0,
-            "unidad": "persona",
-        })
-
-    for bebida in bebidas:
-        catalogo.append({
-            "id": bebida.pk,
-            "grupo": "bebida",
-            "nombre": bebida.nombre,
-            "tipo": (
-                str(bebida.categoria.nombre)
-                if getattr(bebida, "categoria", None)
-                else "Bebida"
-            ),
-            "precio": bebida.precio or 0,
-            "unidad": "persona",
-        })
-
-    for servicio in servicios:
-        catalogo.append({
-            "id": servicio.pk,
-            "grupo": "servicio",
-            "nombre": servicio.nombre,
-            "tipo": "Servicio",
-            "precio": servicio.precio or 0,
-            "unidad": "evento",
-        })    # Preparar los servicios opcionales
-    # Preparar los servicios opcionales
-    variables = []
-
-    for item in servicios_opcionales:
-        variables.append({
-            "id": item.pk,
-            "nombre": item.nombre,
-            "grupo": "servicio",
-            "precio": float(item.precio or 0),
-            "unidad": "evento",
-        })
-
-    # Obtener los paquetes una sola vez
-    paquetes = obtener_paquetes()
-    lugares = list(
-
-        areas.values_list("nombre", flat=True)
-
-    )
-
-    tipos_evento_lista = list(
-
-        tipos_evento.values_list("nombre", flat=True)
-
-    )
-
-    context = {
-
-        "areas": areas,
-
-        "lugares": lugares,
-
-        "tipos_evento": tipos_evento_lista,
-
-        "platillos": platillos,
-
-        "bebidas": bebidas,
-
-        "servicios": servicios,
-
-        "servicios_opcionales": servicios_opcionales,
-
-        "catalogo": catalogo,
-
-        "variables": variables,
-
-        "categorias": categorias,
-
-        "paquetes": paquetes,
-
-        "paquetes_json": json.dumps(
-
-            paquetes,
-
-            default=str,
-
-            ensure_ascii=False
-
-        ),
-
-    }
+    context = obtener_contexto_formulario_cotizacion()
 
     return render(request, "cotizacionNueva.html", context)
+
+
 
 @login_required(login_url="login")
 
@@ -1594,7 +1563,11 @@ def habitaciones_disponibles(request):
         fecha_check_in__lt=fecha_salida,
         fecha_check_out__gt=fecha_entrada,
         id_unidad__isnull=False,
-        id_hospedaje__cotizacion__estado="Aceptada",
+    ).filter(
+        id_hospedaje__estado="Reservada"
+    ).filter(
+        Q(id_hospedaje__cotizacion__isnull=True) |
+        Q(id_hospedaje__cotizacion__estado="Aceptada")
     ).values_list("id_unidad_id", flat=True)
 
     disponibles = (
@@ -1628,26 +1601,40 @@ def habitaciones_disponibles(request):
 
 @login_required(login_url="login")
 def cotizar_hospedaje(request):
-    return render(request, "cotizar_hospedaje.html")
+    metodos_pago = MetodosPago.objects.filter(estado=True).order_by("nombre")
+    return render(request, "cotizar_hospedaje.html", {
+        "metodos_pago": metodos_pago,
+    })
+
+
+
+@login_required(login_url="login")
+def pagina_calendario_hospedaje(request):
+    return render(request, "calendario_hospedaje.html")
+
 
 @login_required(login_url="login")
 @require_GET
 def calendario_hospedaje(request):
-    anio = int(request.GET.get("anio", timezone.localdate().year))
-    mes = int(request.GET.get("mes", timezone.localdate().month))
+    try:
+        anio = int(request.GET.get("anio", timezone.localdate().year))
+        mes = int(request.GET.get("mes", timezone.localdate().month))
 
-    if mes < 1 or mes > 12:
+        if mes < 1 or mes > 12:
+            raise ValueError
+
+        desde = date(anio, mes, 1)
+
+        if mes == 12:
+            hasta = date(anio + 1, 1, 1)
+        else:
+            hasta = date(anio, mes + 1, 1)
+
+    except (ValueError, TypeError):
         return JsonResponse({
             "ok": False,
-            "error": "Mes inválido."
+            "error": "El mes o año no son válidos."
         }, status=400)
-
-    desde = date(anio, mes, 1)
-
-    if mes == 12:
-        hasta = date(anio + 1, 1, 1)
-    else:
-        hasta = date(anio, mes + 1, 1)
 
     unidades = (
         HabitacionesUnidades.objects
@@ -1661,7 +1648,11 @@ def calendario_hospedaje(request):
         .filter(
             fecha_check_in__lt=hasta,
             fecha_check_out__gt=desde,
-            id_hospedaje__cotizacion__estado="Aceptada"
+            id_unidad__isnull=False,
+        )
+        .filter(
+            Q(id_hospedaje__cotizacion__isnull=True) |
+            Q(id_hospedaje__cotizacion__estado="Aceptada")
         )
         .select_related(
             "id_unidad",
@@ -1679,28 +1670,36 @@ def calendario_hospedaje(request):
         cliente = hospedaje.cliente
         cotizacion = hospedaje.cotizacion
 
-        pagos = Pagos.objects.filter(
-            cotizacion=cotizacion
-        ).select_related("metodo_pago")
-
-        formas_pago = list(
-            pagos.values_list("metodo_pago__nombre", flat=True).distinct()
+        pagos_reserva = Pagos.objects.filter(
+            hospedaje=hospedaje
+        ).exclude(estado_pago="Rechazado")
+        total_aprobado_reserva = sum(
+            (p.monto for p in pagos_reserva if p.estado_pago == "Aprobado"),
+            Decimal("0.00")
+        )
+        total_pendiente_reserva = sum(
+            (p.monto for p in pagos_reserva if p.estado_pago == "Pendiente"),
+            Decimal("0.00")
         )
 
         datos_reservas.append({
             "id_detalle": detalle.id_detalle_hospedaje,
+            "id_reserva": hospedaje.id_hospedaje,
             "id_unidad": detalle.id_unidad_id,
             "habitacion": (
-                detalle.id_unidad.nombre_unidad
-                if detalle.id_unidad else "Sin unidad"
+                detalle.id_habitaciones.nombre
+                if detalle.id_habitaciones else "Sin habitación"
+            ),
+            "tipo": (
+                detalle.id_habitaciones.nombre
+                if detalle.id_habitaciones else ""
             ),
             "cliente": cliente.nombre if cliente else "",
             "telefono": cliente.telefono if cliente else "",
             "correo": cliente.correo if cliente else "",
-            "factura": cotizacion.numero_cotizacion,
-            "fecha_reserva": (
-                hospedaje.fecha.strftime("%d/%m/%Y")
-                if hospedaje.fecha else ""
+            "codigo": (
+                cotizacion.numero_cotizacion
+                if cotizacion else f"RES-{hospedaje.id_hospedaje}"
             ),
             "entrada": (
                 detalle.fecha_check_in.isoformat()
@@ -1715,15 +1714,27 @@ def calendario_hospedaje(request):
                 if detalle.fecha_check_in and detalle.fecha_check_out
                 else 0
             ),
-            "tarifa": str(
-                detalle.precio_unitario
-                if detalle.precio_unitario is not None
-                else detalle.id_habitaciones.precio
-            ),
             "total": str(hospedaje.total or 0),
-            "estado": cotizacion.estado,
-            "forma_pago": ", ".join(formas_pago) if formas_pago else "Pendiente",
-            "observaciones": cotizacion.observaciones or "",
+            "estado": hospedaje.estado or "Reservada",
+
+            "unidad": (
+                detalle.id_unidad.nombre_unidad
+                if detalle.id_unidad else "Sin habitación asignada"
+            ),
+            "tipo": (
+                detalle.id_habitaciones.nombre
+                if detalle.id_habitaciones else "Sin tipo"
+            ),
+            "observaciones": hospedaje.observaciones or "",
+            "huespedes": hospedaje.cantidad_huespedes or 0,
+            "total": str(hospedaje.total or 0),
+            "total_aprobado": str(total_aprobado_reserva),
+            "total_pendiente_validacion": str(total_pendiente_reserva),
+            "saldo_pendiente": str(max(
+                Decimal("0.00"),
+                Decimal(str(hospedaje.total or 0)) - total_aprobado_reserva
+            )),
+            "estado": hospedaje.estado or "Reservada",
         })
 
     datos_unidades = [
@@ -1732,7 +1743,6 @@ def calendario_hospedaje(request):
             "nombre": unidad.nombre_unidad,
             "tipo": unidad.id_habitaciones.nombre,
             "capacidad": unidad.id_habitaciones.capacidad,
-            "precio": str(unidad.id_habitaciones.precio or 0),
         }
         for unidad in unidades
     ]
@@ -1745,61 +1755,66 @@ def calendario_hospedaje(request):
         "reservas": datos_reservas,
     })
 
+
 @login_required(login_url="login")
 @require_POST
-def guardar_cotizacion_hospedaje(request):
+def guardar_reserva_hospedaje(request):
     nombre = request.POST.get("nombre", "").strip()
     telefono = request.POST.get("telefono", "").strip()
     correo = request.POST.get("correo", "").strip()
-
     fecha_entrada = parse_date(request.POST.get("fecha_entrada", ""))
     fecha_salida = parse_date(request.POST.get("fecha_salida", ""))
-
     ids_unidades = request.POST.getlist("habitaciones")
 
+    numero_factura = request.POST.get("numero_factura", "").strip()
+    observaciones = request.POST.get("observaciones", "").strip()
+    estado = "Reservada"
+    metodo_pago_id = request.POST.get("metodo_pago", "").strip()
+
+    try:
+        cantidad_huespedes = int(request.POST.get("cantidad_huespedes", "1"))
+        otros_cargos = Decimal(request.POST.get("otros_cargos", "0") or "0")
+    except (ValueError, TypeError, InvalidOperation):
+        return JsonResponse({
+            "ok": False,
+            "error": "La cantidad de huéspedes o los otros cargos no son válidos."
+        }, status=400)
+
     if not nombre:
-        return JsonResponse({
-            "ok": False,
-            "error": "El nombre del cliente es obligatorio."
-        }, status=400)
-
+        return JsonResponse({"ok": False, "error": "El nombre del cliente es obligatorio."}, status=400)
+    if cantidad_huespedes < 1:
+        return JsonResponse({"ok": False, "error": "La cantidad de huéspedes debe ser mayor que cero."}, status=400)
+    if otros_cargos < 0:
+        return JsonResponse({"ok": False, "error": "Los otros cargos no pueden ser negativos."}, status=400)
     if not fecha_entrada or not fecha_salida:
-        return JsonResponse({
-            "ok": False,
-            "error": "Debes indicar las fechas de entrada y salida."
-        }, status=400)
-
+        return JsonResponse({"ok": False, "error": "Debes indicar las fechas de entrada y salida."}, status=400)
     if fecha_salida <= fecha_entrada:
-        return JsonResponse({
-            "ok": False,
-            "error": "La salida debe ser posterior a la entrada."
-        }, status=400)
-
+        return JsonResponse({"ok": False, "error": "La salida debe ser posterior a la entrada."}, status=400)
     if not ids_unidades:
-        return JsonResponse({
-            "ok": False,
-            "error": "Selecciona al menos una habitación."
-        }, status=400)
+        return JsonResponse({"ok": False, "error": "Selecciona al menos una habitación."}, status=400)
 
     try:
         ids_unidades = list({int(valor) for valor in ids_unidades})
     except (ValueError, TypeError):
-        return JsonResponse({
-            "ok": False,
-            "error": "La selección de habitaciones no es válida."
-        }, status=400)
+        return JsonResponse({"ok": False, "error": "La selección de habitaciones no es válida."}, status=400)
+
+    metodo_pago = None
+    if metodo_pago_id:
+        try:
+            metodo_pago = MetodosPago.objects.get(
+                metodo_pago_id=int(metodo_pago_id),
+                estado=True
+            )
+        except (ValueError, TypeError, MetodosPago.DoesNotExist):
+            return JsonResponse({"ok": False, "error": "La forma de pago seleccionada no es válida."}, status=400)
 
     noches = (fecha_salida - fecha_entrada).days
 
     try:
         with transaction.atomic():
             unidades = list(
-                HabitacionesUnidades.objects
-                .select_for_update()
-                .filter(
-                    id_unidad__in=ids_unidades,
-                    activa=True
-                )
+                HabitacionesUnidades.objects.select_for_update()
+                .filter(id_unidad__in=ids_unidades, activa=True)
                 .select_related("id_habitaciones")
             )
 
@@ -1809,34 +1824,41 @@ def guardar_cotizacion_hospedaje(request):
                     "error": "Una o más habitaciones no existen o están inactivas."
                 }, status=400)
 
-            # Solo las cotizaciones aceptadas bloquean habitaciones.
             ocupadas = DetalleHospedaje.objects.filter(
                 fecha_check_in__lt=fecha_salida,
                 fecha_check_out__gt=fecha_entrada,
                 id_unidad__in=ids_unidades,
-                id_hospedaje__cotizacion__estado="Aceptada",
+                id_unidad__isnull=False,
+                id_hospedaje__estado="Reservada",
+            ).filter(
+                Q(id_hospedaje__cotizacion__isnull=True) |
+                Q(id_hospedaje__cotizacion__estado="Aceptada")
             ).values_list("id_unidad_id", flat=True)
 
-            ids_ocupadas = set(ocupadas)
-
-            if ids_ocupadas:
+            if set(ocupadas):
                 return JsonResponse({
                     "ok": False,
-                    "error": (
-                        "Una o más habitaciones ya están reservadas "
-                        "para esas fechas. Consulta la disponibilidad otra vez."
-                    )
+                    "error": "Una o más habitaciones ya están reservadas para esas fechas."
                 }, status=409)
 
-            subtotal = sum(
+            capacidad_total = sum(
+                int(unidad.id_habitaciones.capacidad or 0)
+                for unidad in unidades
+            )
+            if capacidad_total and cantidad_huespedes > capacidad_total:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "La cantidad de huéspedes supera la capacidad de las habitaciones seleccionadas."
+                }, status=400)
+
+            subtotal_habitaciones = sum(
                 (
-                    Decimal(str(unidad.id_habitaciones.precio))
-                    * noches
+                    Decimal(str(unidad.id_habitaciones.precio or 0)) * noches
                     for unidad in unidades
                 ),
                 Decimal("0.00")
             )
-
+            total = subtotal_habitaciones + otros_cargos
             ahora = timezone.now()
 
             cliente = Clientes.objects.create(
@@ -1846,31 +1868,17 @@ def guardar_cotizacion_hospedaje(request):
                 fecha_registro=ahora,
             )
 
-            numero = f"HOS-{ahora:%Y%m%d}-{uuid.uuid4().hex[:8].upper()}"
-
-            cotizacion = Cotizaciones.objects.create(
-                evento=None,
-                numero_cotizacion=numero,
-                fecha=ahora.date(),
-                subtotal=subtotal,
-                porcentaje_propina=Decimal("0.00"),
-                monto_propina=Decimal("0.00"),
-                descuento=Decimal("0.00"),
-                total=subtotal,
-                estado="Aceptada",
-                observaciones=(
-                    f"Cotización independiente de hospedaje. "
-                    f"Entrada: {fecha_entrada}; salida: {fecha_salida}; "
-                    f"noches: {noches}."
-                ),
-                fecha_creacion=ahora,
-            )
-
             hospedaje = Hospedaje.objects.create(
-                total=subtotal,
+                total=total,
                 fecha=ahora,
                 cliente=cliente,
-                cotizacion=cotizacion,
+                cotizacion=None,
+                numero_factura=numero_factura or None,
+                cantidad_huespedes=cantidad_huespedes,
+                otros_cargos=otros_cargos,
+                estado=estado,
+                metodo_pago=metodo_pago,
+                observaciones=observaciones or None,
             )
 
             for unidad in unidades:
@@ -1885,9 +1893,9 @@ def guardar_cotizacion_hospedaje(request):
 
         return JsonResponse({
             "ok": True,
-            "mensaje": "La cotización se guardó correctamente.",
-            "numero_cotizacion": numero,
-            "total": str(subtotal),
+            "mensaje": "La reserva se registró correctamente.",
+            "id_reserva": hospedaje.id_hospedaje,
+            "total": str(total),
             "noches": noches,
         })
 
@@ -1896,17 +1904,13 @@ def guardar_cotizacion_hospedaje(request):
             "ok": False,
             "error": "No se pudo calcular el total. Revisa los precios de las habitaciones."
         }, status=400)
-
-    
-    except Exception as error:
+    except Exception:
         import logging
-        logging.exception("Error guardando cotización de hospedaje")
-
+        logging.exception("Error guardando reserva de hospedaje")
         return JsonResponse({
             "ok": False,
-            "error": str(error),
+            "error": "Ocurrió un error al guardar la reserva."
         }, status=500)
-
 
 
 @login_required(login_url="/login/")
@@ -1923,58 +1927,98 @@ def formulario_pago(request):
     ).order_by("nombre")
 
     datos_cotizaciones = []
-
     for cotizacion in cotizaciones:
-        es_hospedaje = Hospedaje.objects.filter(
-            cotizacion_id=cotizacion.cotizacion_id
-        ).exists()
-
-        categoria = "Hospedaje" if es_hospedaje else "Evento"
-
-        pagos_cotizacion = Pagos.objects.filter(
+        pagos = Pagos.objects.filter(
             cotizacion=cotizacion
         ).exclude(estado_pago="Rechazado")
 
-        total_registrado = sum(
-            (pago.monto for pago in pagos_cotizacion),
-            Decimal("0.00")
-        )
-
+        total_registrado = sum((p.monto for p in pagos), Decimal("0.00"))
         total_aprobado = sum(
-            (
-                pago.monto
-                for pago in pagos_cotizacion
-                if pago.estado_pago == "Aprobado"
-            ),
+            (p.monto for p in pagos if p.estado_pago == "Aprobado"),
             Decimal("0.00")
         )
-
-        total_pendiente_validacion = sum(
-            (
-                pago.monto
-                for pago in pagos_cotizacion
-                if pago.estado_pago == "Pendiente"
-            ),
+        total_pendiente = sum(
+            (p.monto for p in pagos if p.estado_pago == "Pendiente"),
             Decimal("0.00")
-        )
-
-        saldo_pendiente = max(
-            Decimal("0.00"),
-            cotizacion.total - total_aprobado
-        )
-
-        monto_disponible_registrar = max(
-            Decimal("0.00"),
-            cotizacion.total - total_registrado
         )
 
         datos_cotizaciones.append({
             "cotizacion": cotizacion,
-            "categoria": categoria,
+            "categoria": "Evento",
             "total_aprobado": total_aprobado,
-            "total_pendiente_validacion": total_pendiente_validacion,
-            "saldo_pendiente": saldo_pendiente,
-            "monto_disponible_registrar": monto_disponible_registrar,
+            "total_pendiente_validacion": total_pendiente,
+            "monto_disponible_registrar": max(
+                Decimal("0.00"), cotizacion.total - total_registrado
+            ),
+        })
+
+    datos_hospedajes = []
+    hospedajes = (
+        Hospedaje.objects
+        .filter(cotizacion__isnull=True)
+        .select_related("cliente")
+        .order_by("-fecha", "-id_hospedaje")
+    )
+
+    for hospedaje in hospedajes:
+        pagos = Pagos.objects.filter(
+            hospedaje=hospedaje
+        ).exclude(estado_pago="Rechazado")
+
+        abonado = sum(
+            (p.monto for p in pagos if p.estado_pago == "Aprobado"),
+            Decimal("0.00")
+        )
+        pendiente = sum(
+            (p.monto for p in pagos if p.estado_pago == "Pendiente"),
+            Decimal("0.00")
+        )
+        total = hospedaje.total or Decimal("0.00")
+        registrado = abonado + pendiente
+
+        datos_hospedajes.append({
+            "hospedaje": hospedaje,
+            "cliente_nombre": hospedaje.cliente.nombre if hospedaje.cliente else "Sin cliente",
+            "total_aprobado": abonado,
+            "total_pendiente_validacion": pendiente,
+            "monto_disponible_registrar": max(Decimal("0.00"), total - registrado),
+        })
+    # El template registrar_pago.html consume una única lista:
+    # datos_operaciones. Unificamos eventos y reservas directas aquí.
+    datos_operaciones = []
+
+    for item in datos_cotizaciones:
+        cotizacion = item["cotizacion"]
+        evento = cotizacion.evento if cotizacion.evento_id else None
+        cliente_nombre = (
+            evento.cliente.nombre
+            if evento and evento.cliente
+            else "Sin cliente"
+        )
+        datos_operaciones.append({
+            "valor": str(cotizacion.cotizacion_id),
+            "categoria": "Evento",
+            "total": cotizacion.total or Decimal("0.00"),
+            "total_aprobado": item["total_aprobado"],
+            "total_pendiente": item["total_pendiente_validacion"],
+            "disponible": item["monto_disponible_registrar"],
+            "referencia": cotizacion.numero_cotizacion or f"COT-{cotizacion.cotizacion_id}",
+            "cliente": cliente_nombre,
+            "estancia": "",
+        })
+
+    for item in datos_hospedajes:
+        hospedaje = item["hospedaje"]
+        datos_operaciones.append({
+            "valor": f"H-{hospedaje.id_hospedaje}",
+            "categoria": "Hospedaje",
+            "total": hospedaje.total or Decimal("0.00"),
+            "total_aprobado": item["total_aprobado"],
+            "total_pendiente": item["total_pendiente_validacion"],
+            "disponible": item["monto_disponible_registrar"],
+            "referencia": f"RES-{hospedaje.id_hospedaje}",
+            "cliente": item["cliente_nombre"],
+            "estancia": "",
         })
 
     return render(
@@ -1982,12 +2026,11 @@ def formulario_pago(request):
         "registrar_pago.html",
         {
             "datos_cotizaciones": datos_cotizaciones,
+            "datos_hospedajes": datos_hospedajes,
+            "datos_operaciones": datos_operaciones,
             "metodos_pago": metodos_pago,
         }
     )
-
-
-
 
 
 @login_required(login_url="/login/")
@@ -1997,170 +2040,142 @@ def registrar_pago(request):
     ruta_dte = None
 
     try:
-        cotizacion_id = request.POST.get("cotizacion_id", "").strip()
+        seleccion = request.POST.get("cotizacion_id", "").strip()
         metodo_pago_id = request.POST.get("metodo_pago_id", "").strip()
         tipo_pago = request.POST.get("tipo_pago", "Anticipo").strip()
         comprobante = request.FILES.get("comprobante")
         numero_dte = request.POST.get("numero_dte", "").strip()
         archivo_dte = request.FILES.get("archivo_dte")
-        if numero_dte and not archivo_dte:
-            return JsonResponse({
-                "ok": False,
-                "error": "Adjunta el archivo correspondiente al DTE."
-            }, status=400)
-
-        if archivo_dte and not numero_dte:
-            return JsonResponse({
-                "ok": False,
-                "error": "Ingresa el número del DTE."
-            }, status=400)
-
-        if archivo_dte:
-            nombre_dte = archivo_dte.name.lower()
-            extensiones_permitidas = (".pdf", ".jpg", ".jpeg", ".png")
-
-            if not nombre_dte.endswith(extensiones_permitidas):
-                return JsonResponse({
-                    "ok": False,
-                    "error": "El DTE debe ser PDF, JPG, JPEG o PNG."
-                }, status=400)
-
-            if archivo_dte.size <= 0 or archivo_dte.size > 5 * 1024 * 1024:
-                return JsonResponse({
-                    "ok": False,
-                    "error": "El archivo DTE debe pesar entre 1 byte y 5 MB."
-                }, status=400)
-
-            inicio_dte = archivo_dte.read(8)
-            archivo_dte.seek(0)
-
-            es_pdf_dte = inicio_dte.startswith(b"%PDF-")
-            es_jpeg_dte = inicio_dte.startswith(b"\xff\xd8\xff")
-            es_png_dte = inicio_dte.startswith(b"\x89PNG\r\n\x1a\n")
-
-            if not (es_pdf_dte or es_jpeg_dte or es_png_dte):
-                return JsonResponse({
-                    "ok": False,
-                    "error": "El contenido del DTE no corresponde a un PDF o imagen válida."
-                }, status=400)
 
         try:
             monto = Decimal(request.POST.get("monto", "0"))
         except (InvalidOperation, ValueError):
-            return JsonResponse({
-                "ok": False,
-                "error": "El monto ingresado no es válido."
-            }, status=400)
+            return JsonResponse({"ok": False, "error": "El monto ingresado no es válido."}, status=400)
 
-        if not cotizacion_id or not metodo_pago_id:
-            return JsonResponse({
-                "ok": False,
-                "error": "Selecciona una cotización y un método de pago."
-            }, status=400)
-
+        if not seleccion or not metodo_pago_id:
+            return JsonResponse({"ok": False, "error": "Selecciona una reserva/cotización y un método de pago."}, status=400)
         if not monto.is_finite() or monto <= 0:
-            return JsonResponse({
-                "ok": False,
-                "error": "El monto debe ser mayor que cero."
-            }, status=400)
-
+            return JsonResponse({"ok": False, "error": "El monto debe ser mayor que cero."}, status=400)
         if tipo_pago not in ("Anticipo", "Abono", "Pago final"):
-            return JsonResponse({
-                "ok": False,
-                "error": "El tipo de pago no es válido."
-            }, status=400)
-
+            return JsonResponse({"ok": False, "error": "El tipo de pago no es válido."}, status=400)
         if not comprobante:
-            return JsonResponse({
-                "ok": False,
-                "error": "Adjunta el comprobante del pago."
-            }, status=400)
+            return JsonResponse({"ok": False, "error": "Adjunta el comprobante del pago."}, status=400)
 
+        extensiones = (".pdf", ".jpg", ".jpeg", ".png")
         nombre = comprobante.name.lower()
-        extensiones_permitidas = (".pdf", ".jpg", ".jpeg", ".png")
+        if not nombre.endswith(extensiones) or comprobante.size <= 0 or comprobante.size > 5 * 1024 * 1024:
+            return JsonResponse({"ok": False, "error": "El comprobante debe ser PDF o imagen y pesar máximo 5 MB."}, status=400)
 
-        if not nombre.endswith(extensiones_permitidas):
-            return JsonResponse({
-                "ok": False,
-                "error": "Solo se permiten archivos PDF, JPG, JPEG o PNG."
-            }, status=400)
-
-        if comprobante.size <= 0 or comprobante.size > 5 * 1024 * 1024:
-            return JsonResponse({
-                "ok": False,
-                "error": "El archivo debe pesar entre 1 byte y 5 MB."
-            }, status=400)
-
-        # Verificar firmas básicas del contenido del archivo.
         inicio = comprobante.read(8)
         comprobante.seek(0)
+        if not (inicio.startswith(b"%PDF-") or inicio.startswith(b"\xff\xd8\xff") or inicio.startswith(b"\x89PNG\r\n\x1a\n")):
+            return JsonResponse({"ok": False, "error": "El archivo no corresponde a un PDF o imagen válida."}, status=400)
 
-        es_pdf = inicio.startswith(b"%PDF-")
-        es_jpeg = inicio.startswith(b"\xff\xd8\xff")
-        es_png = inicio.startswith(b"\x89PNG\r\n\x1a\n")
+        if numero_dte and not archivo_dte:
+            return JsonResponse({"ok": False, "error": "Adjunta el archivo correspondiente al DTE."}, status=400)
+        if archivo_dte and not numero_dte:
+            return JsonResponse({"ok": False, "error": "Ingresa el número del DTE."}, status=400)
+        if archivo_dte:
+            nombre_dte = archivo_dte.name.lower()
+            if not nombre_dte.endswith(extensiones) or archivo_dte.size <= 0 or archivo_dte.size > 5 * 1024 * 1024:
+                return JsonResponse({"ok": False, "error": "El DTE debe ser PDF o imagen y pesar máximo 5 MB."}, status=400)
+            inicio_dte = archivo_dte.read(8)
+            archivo_dte.seek(0)
+            if not (inicio_dte.startswith(b"%PDF-") or inicio_dte.startswith(b"\xff\xd8\xff") or inicio_dte.startswith(b"\x89PNG\r\n\x1a\n")):
+                return JsonResponse({"ok": False, "error": "El archivo DTE no es válido."}, status=400)
 
-        if not (es_pdf or es_jpeg or es_png):
+        metodo_pago = MetodosPago.objects.get(metodo_pago_id=metodo_pago_id, estado=True)
+
+        # Las reservas directas usan el prefijo H-<id>. Se aprueban inmediatamente.
+        if seleccion.startswith("H-"):
+            hospedaje_id = int(seleccion[2:])
+            with transaction.atomic():
+                hospedaje = Hospedaje.objects.select_for_update().get(
+                    id_hospedaje=hospedaje_id,
+                    cotizacion__isnull=True
+                )
+                pagos_existentes = Pagos.objects.filter(
+                    hospedaje=hospedaje
+                ).exclude(estado_pago="Rechazado")
+                total_registrado = sum(
+                    (p.monto for p in pagos_existentes),
+                    Decimal("0.00")
+                )
+                total_reserva = hospedaje.total or Decimal("0.00")
+                disponible = max(Decimal("0.00"), total_reserva - total_registrado)
+
+                if monto > disponible:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": f"El abono supera el saldo disponible ({disponible:.2f})."
+                    }, status=400)
+
+                ruta = default_storage.save(
+                    f"comprobantes/{uuid.uuid4().hex}{os.path.splitext(nombre)[1]}",
+                    ContentFile(comprobante.read())
+                )
+                if archivo_dte:
+                    ext_dte = os.path.splitext(archivo_dte.name)[1].lower()
+                    ruta_dte = default_storage.save(
+                        f"dtes/{uuid.uuid4().hex}{ext_dte}",
+                        ContentFile(archivo_dte.read())
+                    )
+
+                Pagos.objects.create(
+                    evento=None,
+                    cotizacion=None,
+                    hospedaje=hospedaje,
+                    metodo_pago=metodo_pago,
+                    fecha_pago=timezone.localdate(),
+                    monto=monto,
+                    tipo_pago=tipo_pago,
+                    estado_pago="Aprobado",
+                    comprobante_url=ruta,
+                    numero_dte=numero_dte or None,
+                    archivo_dte=ruta_dte,
+                    fecha_registro=timezone.now(),
+                    observaciones="Pago de hospedaje registrado y aprobado automáticamente."
+                )
+
             return JsonResponse({
-                "ok": False,
-                "error": "El contenido del archivo no corresponde a un PDF o imagen admitida."
-            }, status=400)
+                "ok": True,
+                "mensaje": "Pago de hospedaje registrado y aprobado correctamente.",
+                "pendiente_validacion": False,
+                "estado_pago": "Aprobado",
+                "saldo_restante": str(disponible - monto)
+            })
 
+        # Flujo de eventos: se mantiene la validación que ya tenía.
+        cotizacion = Cotizaciones.objects.get(cotizacion_id=seleccion)
         with transaction.atomic():
             cotizacion = Cotizaciones.objects.select_for_update().get(
-                cotizacion_id=cotizacion_id
+                cotizacion_id=cotizacion.cotizacion_id
             )
-
             if cotizacion.estado != "Aceptada":
-                return JsonResponse({
-                    "ok": False,
-                    "error": "La cotización debe estar aceptada antes de registrar el pago."
-                }, status=400)
+                return JsonResponse({"ok": False, "error": "La cotización debe estar aceptada antes de registrar el pago."}, status=400)
 
-            metodo_pago = MetodosPago.objects.get(
-                metodo_pago_id=metodo_pago_id,
-                estado=True
-            )
-
-            anticipo_requerido = (
-                cotizacion.total * Decimal("0.50")
-            ).quantize(Decimal("0.01"))
-
-            # Los pagos pendientes también se consideran para evitar
-            # registrar varias solicitudes que excedan el total.
             pagos_existentes = Pagos.objects.filter(
                 cotizacion=cotizacion
             ).exclude(estado_pago="Rechazado")
-
-            total_registrado = sum(
-                (p.monto for p in pagos_existentes),
-                Decimal("0.00")
-            )
-
+            total_registrado = sum((p.monto for p in pagos_existentes), Decimal("0.00"))
             if total_registrado + monto > cotizacion.total:
-                return JsonResponse({
-                    "ok": False,
-                    "error": "El pago supera el saldo disponible de la cotización."
-                }, status=400)
+                return JsonResponse({"ok": False, "error": "El pago supera el saldo disponible de la cotización."}, status=400)
 
-            evento = cotizacion.evento
-
-            # Se conserva evento_id cuando la cotización corresponde
-            # a un evento; en hospedaje puede ser nulo.
             ruta = default_storage.save(
-                f"comprobantes/{uuid.uuid4().hex}{nombre[-5:] if nombre.endswith('.jpeg') else nombre[-4:]}",
+                f"comprobantes/{uuid.uuid4().hex}{os.path.splitext(nombre)[1]}",
                 ContentFile(comprobante.read())
             )
             if archivo_dte:
-                extension_dte = os.path.splitext(archivo_dte.name)[1].lower()
-
+                ext_dte = os.path.splitext(archivo_dte.name)[1].lower()
                 ruta_dte = default_storage.save(
-                    f"dtes/{uuid.uuid4().hex}{extension_dte}",
+                    f"dtes/{uuid.uuid4().hex}{ext_dte}",
                     ContentFile(archivo_dte.read())
                 )
 
             Pagos.objects.create(
-                evento=evento,
+                evento=cotizacion.evento,
                 cotizacion=cotizacion,
+                hospedaje=None,
                 metodo_pago=metodo_pago,
                 fecha_pago=timezone.localdate(),
                 monto=monto,
@@ -2176,42 +2191,24 @@ def registrar_pago(request):
         return JsonResponse({
             "ok": True,
             "mensaje": "Pago registrado correctamente. Está pendiente de validación.",
-            "anticipo_requerido": str(anticipo_requerido),
             "pendiente_validacion": True
         })
 
-    except (
-        Cotizaciones.DoesNotExist,
-        MetodosPago.DoesNotExist,
-        ValueError,
-        InvalidOperation,
-    ):
+    except (Cotizaciones.DoesNotExist, Hospedaje.DoesNotExist, MetodosPago.DoesNotExist, ValueError, InvalidOperation):
         if ruta:
             default_storage.delete(ruta)
-
-       
-        return JsonResponse({
-            "ok": False,
-            "error": "La cotización, el método de pago o los datos proporcionados no son válidos."
-        }, status=400)
+        if ruta_dte:
+            default_storage.delete(ruta_dte)
+        return JsonResponse({"ok": False, "error": "La reserva, cotización, método de pago o datos proporcionados no son válidos."}, status=400)
 
     except Exception:
         if ruta:
             default_storage.delete(ruta)
-
         if ruta_dte:
             default_storage.delete(ruta_dte)
-
-
         import logging
         logging.exception("Error al registrar el pago")
-
-        return JsonResponse({
-            "ok": False,
-            "error": "Ocurrió un error al registrar el pago. Revisa los registros del servidor."
-        }, status=500)
-
-
+        return JsonResponse({"ok": False, "error": "Ocurrió un error al registrar el pago. Revisa los registros del servidor."}, status=500)
 
 @login_required(login_url="/login/")
 def lista_cotizaciones(request):
@@ -3256,6 +3253,426 @@ def pdf_cotizacion(request, cotizacion_id):
     return respuesta
 
 
+
+@login_required(login_url="/login/")
+def editar_cotizacion(request, cotizacion_id):
+    cotizacion = get_object_or_404(
+        Cotizaciones,
+        cotizacion_id=cotizacion_id
+    )
+
+    evento = cotizacion.evento
+    if not evento:
+        messages.error(request, "Esta cotización no está asociada a un evento.")
+        return redirect("lista_cotizaciones")
+
+    if Pagos.objects.filter(cotizacion=cotizacion).exists():
+        messages.error(
+            request,
+            "No se puede editar esta cotización porque ya tiene pagos registrados."
+        )
+        return redirect("detalle_cotizacion", cotizacion_id=cotizacion_id)
+
+    cliente = evento.cliente
+
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+
+            nombre = (data.get("cliente") or "").strip()
+            telefono = (data.get("telefono") or "").strip()
+            correo = (data.get("correo") or "").strip()
+            tipo_nombre = (data.get("tipo_evento") or "").strip()
+            fecha_evento = data.get("fecha_evento")
+            hora_inicio = data.get("hora_inicio") or None
+            hora_fin = data.get("hora_fin") or None
+            lugar_nombre = (data.get("lugar") or "").strip()
+            observaciones = (data.get("observaciones") or "").strip()
+
+            personas = int(data.get("personas") or 0)
+            cantidad_ninos = int(data.get("cantidad_ninos") or 0)
+
+            paquete_id = str(data.get("paquete_id") or "")
+            paquete_nombre = str(data.get("paquete_nombre") or "").strip()
+            subpaquete_id = str(data.get("subpaquete_id") or "").strip()
+            subpaquete_nombre = str(data.get("subpaquete_nombre") or "").strip()
+
+            descuento = Decimal(str(data.get("descuento") or "0"))
+            porcentaje_propina = Decimal(
+                str(data.get("porcentaje_propina") or "0")
+            )
+
+            conceptos = data.get("conceptos") or []
+
+            if not all([
+                nombre, tipo_nombre, fecha_evento,
+                lugar_nombre, paquete_id
+            ]):
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Completa los datos obligatorios."
+                }, status=400)
+
+            if personas < 1 or cantidad_ninos < 0:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Revisa la cantidad de personas y niños."
+                }, status=400)
+
+            if descuento < 0 or porcentaje_propina < 0:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Los importes no pueden ser negativos."
+                }, status=400)
+
+            if hora_inicio and hora_fin:
+                inicio = datetime.strptime(hora_inicio, "%H:%M").time()
+                fin = datetime.strptime(hora_fin, "%H:%M").time()
+
+                if inicio >= fin:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "La hora final debe ser posterior a la inicial."
+                    }, status=400)
+
+            tipo_evento = TiposEvento.objects.get(
+                nombre=tipo_nombre,
+                estado=True
+            )
+
+            area = AreasEvento.objects.get(
+                nombre=lugar_nombre,
+                estado=True
+            )
+
+            detalles = []
+            subtotal = Decimal("0.00")
+
+            for item in conceptos:
+                concepto_nombre = str(item.get("nombre") or "").strip()
+                unidad = str(item.get("unidad") or "unidad")[:50]
+                tipo = str(item.get("tipo") or "")
+                cantidad = Decimal(str(item.get("cantidad") or "1"))
+                precio = Decimal(str(item.get("precio") or "0"))
+
+                if not concepto_nombre or cantidad <= 0 or precio < 0:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "Hay conceptos con datos inválidos."
+                    }, status=400)
+
+                if item.get("incluido") is True:
+                    continue
+
+                importe = (cantidad * precio).quantize(Decimal("0.01"))
+                subtotal += importe
+
+                detalles.append({
+                    "nombre": concepto_nombre[:250],
+                    "tipo": tipo,
+                    "unidad": unidad,
+                    "cantidad": cantidad,
+                    "precio": precio,
+                    "subtotal": importe
+                })
+
+            base = max(subtotal - descuento, Decimal("0.00"))
+
+            monto_propina = (
+                base * porcentaje_propina / Decimal("100")
+            ).quantize(Decimal("0.01"))
+
+            total = base + monto_propina
+
+            ocupado = Eventos.objects.filter(
+                fecha_evento=fecha_evento,
+                area=area
+            ).exclude(
+                evento_id=evento.evento_id
+            ).exclude(
+                estado__nombre__iexact="Cancelado"
+            ).exists()
+
+            if ocupado:
+                return JsonResponse({
+                    "ok": False,
+                    "error": (
+                        "Ya existe otro evento reservado en ese lugar "
+                        "para la fecha seleccionada."
+                    )
+                }, status=400)
+
+            with transaction.atomic():
+                cliente.nombre = nombre
+                cliente.telefono = telefono or None
+                cliente.correo = correo or None
+                cliente.save()
+
+                evento.tipo_evento = tipo_evento
+                evento.area = area
+                evento.fecha_evento = fecha_evento
+                evento.hora_inicio = hora_inicio
+                evento.hora_fin = hora_fin
+                evento.cantidad_adultos = personas
+                evento.cantidad_ninos = cantidad_ninos
+                evento.total_invitados = personas + cantidad_ninos
+                evento.observaciones = observaciones
+                evento.save()
+
+                meta = {
+                    "paquete_id": paquete_id,
+                    "paquete_nombre": paquete_nombre,
+                    "subpaquete_id": subpaquete_id,
+                    "subpaquete_nombre": subpaquete_nombre
+                }
+
+                cotizacion.subtotal = subtotal
+                cotizacion.descuento = descuento
+                cotizacion.porcentaje_propina = porcentaje_propina
+                cotizacion.monto_propina = monto_propina
+                cotizacion.total = total
+                cotizacion.observaciones = (
+                    f"Paquete seleccionado: {paquete_nombre}. "
+                    f"{observaciones}\n\n"
+                    "[[PAQUETE_META]]"
+                    + json.dumps(meta, ensure_ascii=False)
+                ).strip()
+                cotizacion.save()
+
+                DetalleCotizacion.objects.filter(
+                    cotizacion=cotizacion
+                ).delete()
+
+                for detalle in detalles:
+                    DetalleCotizacion.objects.create(
+                        cotizacion=cotizacion,
+                        producto_evento_id=None,
+                        elemento_montaje=None,
+                        concepto=detalle["nombre"],
+                        descripcion=detalle["tipo"],
+                        cantidad=detalle["cantidad"],
+                        unidad=detalle["unidad"],
+                        precio_unitario=detalle["precio"],
+                        subtotal=detalle["subtotal"],
+                        observaciones=""
+                    )
+
+            return JsonResponse({
+                "ok": True,
+                "numero_cotizacion": cotizacion.numero_cotizacion,
+                "total": str(total),
+                "mensaje": "Cotización actualizada correctamente."
+            })
+
+        except (
+            TiposEvento.DoesNotExist,
+            AreasEvento.DoesNotExist
+        ):
+            return JsonResponse({
+                "ok": False,
+                "error": "El tipo de evento o el lugar seleccionado no existe."
+            }, status=400)
+
+        except (ValueError, TypeError, InvalidOperation) as error:
+            return JsonResponse({
+                "ok": False,
+                "error": str(error)
+            }, status=400)
+
+        except Exception as error:
+            import logging
+            logging.exception("Error al editar cotización")
+
+            return JsonResponse({
+                "ok": False,
+                "error": "No se pudo actualizar la cotización."
+            }, status=500)
+
+    # Catálogos para reutilizar el formulario de cotización
+    areas = AreasEvento.objects.filter(estado=True).order_by("nombre")
+    tipos_evento = TiposEvento.objects.filter(estado=True).order_by("nombre")
+    platillos = Platillo.objects.all().order_by("nombre")
+    bebidas = Bebidas.objects.all().order_by("nombre")
+    servicios = Servicios.objects.filter(estado=True).order_by("nombre")
+    servicios_opcionales = ServiciosOpcionales.objects.all()
+
+    categorias = sorted({
+        str(item.categoria.nombre).strip()
+        for item in list(platillos) + list(bebidas)
+        if getattr(item, "categoria", None) and item.categoria.nombre
+    } | {"Servicio"})
+
+    catalogo = []
+
+    for item in platillos:
+        catalogo.append({
+            "id": item.pk,
+            "grupo": "platillo",
+            "categoria_id": item.categoria_id,
+            "nombre": item.nombre,
+            "tipo": str(item.categoria.nombre) if item.categoria else "Platillo",
+            "precio": item.precio or 0,
+            "unidad": "persona"
+        })
+
+    for item in bebidas:
+        catalogo.append({
+            "id": item.pk,
+            "grupo": "bebida",
+            "nombre": item.nombre,
+            "tipo": str(item.categoria.nombre) if item.categoria else "Bebida",
+            "precio": item.precio or 0,
+            "unidad": "persona"
+        })
+
+    for item in servicios:
+        catalogo.append({
+            "id": item.pk,
+            "grupo": "servicio",
+            "nombre": item.nombre,
+            "tipo": "Servicio",
+            "precio": item.precio or 0,
+            "unidad": "evento"
+        })
+
+    variables = [
+        {
+            "id": item.pk,
+            "nombre": item.nombre,
+            "grupo": "servicio",
+            "precio": float(item.precio or 0),
+            "unidad": "evento"
+        }
+        for item in servicios_opcionales
+    ]
+
+    paquetes = obtener_paquetes()
+
+    # Recuperar la información del paquete guardada en observaciones
+    observaciones_guardadas = cotizacion.observaciones or ""
+    meta = {}
+
+    if "[[PAQUETE_META]]" in observaciones_guardadas:
+        try:
+            meta_json = observaciones_guardadas.split(
+                "[[PAQUETE_META]]", 1
+            )[1].strip()
+            meta = json.loads(meta_json)
+        except (ValueError, json.JSONDecodeError):
+            meta = {}
+
+    observaciones_cliente = observaciones_guardadas.split(
+        "[[PAQUETE_META]]", 1
+    )[0].strip()
+
+    if observaciones_cliente.startswith("Paquete seleccionado:"):
+        observaciones_cliente = observaciones_cliente.split(".", 1)
+        observaciones_cliente = (
+            observaciones_cliente[1].strip()
+            if len(observaciones_cliente) > 1 else ""
+        )
+
+    detalles_guardados = [
+        {
+            "catalogo_id": None,
+            "nombre": detalle.concepto,
+            "tipo": detalle.descripcion or "",
+            "grupo": "",
+            "precio": float(detalle.precio_unitario or 0),
+            "unidad": detalle.unidad or "unidad",
+            "cantidad": float(detalle.cantidad or 1),
+            "incluido": False
+        }
+        for detalle in DetalleCotizacion.objects.filter(
+            cotizacion=cotizacion
+        )
+    ]
+
+    datos_edicion = {
+        "cliente": cliente.nombre,
+        "telefono": cliente.telefono or "",
+        "correo": cliente.correo or "",
+        "tipo_evento": evento.tipo_evento.nombre,
+        "fecha_evento": evento.fecha_evento.isoformat(),
+        "hora_inicio": evento.hora_inicio.strftime("%H:%M") if evento.hora_inicio else "",
+        "hora_fin": evento.hora_fin.strftime("%H:%M") if evento.hora_fin else "",
+        "personas": evento.cantidad_adultos,
+        "cantidad_ninos": evento.cantidad_ninos,
+        "lugar": evento.area.nombre,
+        "observaciones": observaciones_cliente,
+        "descuento": float(cotizacion.descuento or 0),
+        "porcentaje_propina": float(cotizacion.porcentaje_propina or 0),
+        "paquete_id": str(meta.get("paquete_id") or ""),
+        "paquete_nombre": meta.get("paquete_nombre", ""),
+        "subpaquete_id": str(meta.get("subpaquete_id") or ""),
+        "subpaquete_nombre": meta.get("subpaquete_nombre", ""),
+        "conceptos": detalles_guardados
+    }
+
+    context = {
+        "areas": areas,
+        "lugares": list(areas.values_list("nombre", flat=True)),
+        "tipos_evento": list(tipos_evento.values_list("nombre", flat=True)),
+        "platillos": platillos,
+        "bebidas": bebidas,
+        "servicios": servicios,
+        "servicios_opcionales": servicios_opcionales,
+        "catalogo": catalogo,
+        "variables": variables,
+        "categorias": categorias,
+        "paquetes": paquetes,
+        "paquetes_json": json.dumps(paquetes, default=str, ensure_ascii=False),
+        "datos_edicion": json.dumps(datos_edicion, default=str, ensure_ascii=False),
+        "cotizacion": cotizacion,
+        "modo_edicion": True
+    }
+
+    return render(request, "cotizacionNueva.html", context)
+
+
+@login_required(login_url="/login/")
+@require_POST
+def eliminar_cotizacion(request, cotizacion_id):
+    cotizacion = get_object_or_404(
+        Cotizaciones,
+        cotizacion_id=cotizacion_id
+    )
+
+    if Pagos.objects.filter(cotizacion=cotizacion).exists():
+        messages.error(
+            request,
+            "No se puede eliminar esta cotización porque tiene pagos asociados."
+        )
+        return redirect("lista_cotizaciones")
+
+    if Hospedaje.objects.filter(cotizacion=cotizacion).exists():
+        messages.error(
+            request,
+            "Esta cotización corresponde a un hospedaje. No se puede eliminar desde este módulo."
+        )
+        return redirect("lista_cotizaciones")
+
+    try:
+        with transaction.atomic():
+            DetalleCotizacion.objects.filter(
+                cotizacion=cotizacion
+            ).delete()
+
+            cotizacion.delete()
+
+        messages.success(request, "La cotización fue eliminada correctamente.")
+
+    except Exception:
+        import logging
+        logging.exception("Error al eliminar cotización")
+        messages.error(
+            request,
+            "No se pudo eliminar la cotización. Puede tener otros registros asociados."
+        )
+
+    return redirect("lista_cotizaciones")
+
+
 @login_required(login_url="/login/")
 def pagos_cotizacion_json(request, cotizacion_id):
     if not request.user.has_perm("eventos.validar_pagos"):
@@ -3716,3 +4133,352 @@ def rechazar_reserva_web(request, reserva_id):
         messages.warning(request, "La solicitud ya fue procesada.")
 
     return redirect("reservas_web")
+
+
+
+
+@login_required(login_url="/login/")
+def editar_cotizacion(request, cotizacion_id):
+    cotizacion = get_object_or_404(
+        Cotizaciones.objects.select_related(
+            "evento__cliente",
+            "evento__tipo_evento",
+            "evento__area",
+        ),
+        cotizacion_id=cotizacion_id
+    )
+
+    if not cotizacion.evento_id:
+        messages.error(
+            request,
+            "Esta cotización no corresponde a un evento."
+        )
+        return redirect("lista_cotizaciones")
+
+    evento = cotizacion.evento
+    cliente = evento.cliente
+
+    if Pagos.objects.filter(
+        cotizacion=cotizacion,
+        estado_pago="Aprobado"
+    ).exists():
+        messages.error(
+            request,
+            "No se puede editar una cotización que ya tiene pagos aprobados."
+        )
+        return redirect(
+            "detalle_cotizacion",
+            cotizacion_id=cotizacion_id
+        )
+
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+
+            nombre = (data.get("cliente") or "").strip()
+            telefono = (data.get("telefono") or "").strip()
+            correo = (data.get("correo") or "").strip()
+            tipo_nombre = (data.get("tipo_evento") or "").strip()
+            lugar_nombre = (data.get("lugar") or "").strip()
+            fecha_evento = data.get("fecha_evento")
+            observaciones = (data.get("observaciones") or "").strip()
+
+            hora_inicio = data.get("hora_inicio") or None
+            hora_fin = data.get("hora_fin") or None
+
+            personas = int(data.get("personas") or 0)
+            cantidad_ninos = int(data.get("cantidad_ninos") or 0)
+
+            paquete_id = str(data.get("paquete_id") or "")
+            paquete_nombre = str(data.get("paquete_nombre") or "").strip()
+            subpaquete_id = str(data.get("subpaquete_id") or "").strip()
+            subpaquete_nombre = str(data.get("subpaquete_nombre") or "").strip()
+
+            descuento = Decimal(str(data.get("descuento") or "0"))
+            porcentaje_propina = Decimal(
+                str(data.get("porcentaje_propina") or "0")
+            )
+
+            if not all([
+                nombre, tipo_nombre, lugar_nombre,
+                fecha_evento, paquete_id
+            ]):
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Completa los datos obligatorios."
+                }, status=400)
+
+            if personas < 1 or cantidad_ninos < 0:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Las cantidades de invitados no son válidas."
+                }, status=400)
+
+            if descuento < 0 or porcentaje_propina < 0:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Los importes no pueden ser negativos."
+                }, status=400)
+
+            if hora_inicio and hora_fin:
+                inicio = datetime.strptime(hora_inicio, "%H:%M").time()
+                fin = datetime.strptime(hora_fin, "%H:%M").time()
+
+                if inicio >= fin:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "La hora final debe ser posterior a la inicial."
+                    }, status=400)
+
+            tipo_evento = TiposEvento.objects.get(
+                nombre=tipo_nombre,
+                estado=True
+            )
+
+            area = AreasEvento.objects.get(
+                nombre=lugar_nombre,
+                estado=True
+            )
+
+            conflicto = Eventos.objects.filter(
+                fecha_evento=fecha_evento,
+                area=area
+            ).exclude(
+                evento_id=evento.evento_id
+            ).exclude(
+                estado__nombre__iexact="Cancelado"
+            ).exists()
+
+            if conflicto:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Ya existe otro evento reservado en ese lugar y fecha."
+                }, status=400)
+
+            conceptos = data.get("conceptos") or []
+            detalles = []
+            subtotal = Decimal("0.00")
+
+            for item in conceptos:
+                if item.get("incluido") is True:
+                    continue
+
+                nombre_concepto = str(
+                    item.get("nombre") or ""
+                ).strip()
+
+                tipo_concepto = str(
+                    item.get("tipo") or ""
+                ).strip()
+
+                grupo = str(item.get("grupo") or "").strip()
+
+                cantidad = Decimal(str(item.get("cantidad") or "1"))
+                precio = Decimal(str(item.get("precio") or "0"))
+                unidad = str(item.get("unidad") or "unidad")[:50]
+
+                if not nombre_concepto or cantidad <= 0 or precio < 0:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "Hay conceptos con datos inválidos."
+                    }, status=400)
+
+                importe = (cantidad * precio).quantize(
+                    Decimal("0.01")
+                )
+
+                subtotal += importe
+
+                detalles.append({
+                    "nombre": nombre_concepto[:250],
+                    "tipo": tipo_concepto,
+                    "grupo": grupo,
+                    "cantidad": cantidad,
+                    "precio": precio,
+                    "unidad": unidad,
+                    "subtotal": importe,
+                })
+
+            if descuento > subtotal:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "El descuento no puede superar el subtotal."
+                }, status=400)
+
+            base = subtotal - descuento
+
+            monto_propina = (
+                base * porcentaje_propina / Decimal("100")
+            ).quantize(Decimal("0.01"))
+
+            total = base + monto_propina
+
+            estado_evento = evento.estado
+
+            with transaction.atomic():
+                cotizacion_bloqueada = Cotizaciones.objects.select_for_update().get(
+                    cotizacion_id=cotizacion_id
+                )
+
+                if Pagos.objects.filter(
+                    cotizacion=cotizacion_bloqueada,
+                    estado_pago="Aprobado"
+                ).exists():
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "La cotización tiene pagos aprobados y no puede modificarse."
+                    }, status=400)
+
+                cliente.nombre = nombre
+                cliente.telefono = telefono or None
+                cliente.correo = correo or None
+                cliente.save()
+
+                evento.tipo_evento = tipo_evento
+                evento.area = area
+                evento.fecha_evento = fecha_evento
+                evento.hora_inicio = hora_inicio
+                evento.hora_fin = hora_fin
+                evento.cantidad_adultos = personas
+                evento.cantidad_ninos = cantidad_ninos
+                evento.observaciones = observaciones
+                evento.save()
+
+                cotizacion_bloqueada.subtotal = subtotal
+                cotizacion_bloqueada.descuento = descuento
+                cotizacion_bloqueada.porcentaje_propina = porcentaje_propina
+                cotizacion_bloqueada.monto_propina = monto_propina
+                cotizacion_bloqueada.total = total
+                cotizacion_bloqueada.observaciones = (
+                    f"Paquete seleccionado: {paquete_nombre}. "
+                    f"{observaciones}\n\n"
+                    "[[PAQUETE_META]]"
+                    + json.dumps({
+                        "paquete_id": paquete_id,
+                        "paquete_nombre": paquete_nombre,
+                        "subpaquete_id": subpaquete_id,
+                        "subpaquete_nombre": subpaquete_nombre,
+                    }, ensure_ascii=False)
+                )
+                cotizacion_bloqueada.save()
+
+                DetalleCotizacion.objects.filter(
+                    cotizacion=cotizacion_bloqueada
+                ).delete()
+
+                for detalle in detalles:
+                    DetalleCotizacion.objects.create(
+                        cotizacion=cotizacion_bloqueada,
+                        producto_evento_id=None,
+                        elemento_montaje=None,
+                        concepto=detalle["nombre"],
+                        descripcion=detalle["tipo"],
+                        cantidad=detalle["cantidad"],
+                        unidad=detalle["unidad"],
+                        precio_unitario=detalle["precio"],
+                        subtotal=detalle["subtotal"],
+                        observaciones=detalle["grupo"],
+                    )
+
+            return JsonResponse({
+                "ok": True,
+                "numero_cotizacion": cotizacion.numero_cotizacion,
+                "total": str(total),
+                "mensaje": "Cotización actualizada correctamente."
+            })
+
+        except (ValueError, InvalidOperation, TypeError) as error:
+            return JsonResponse({
+                "ok": False,
+                "error": str(error)
+            }, status=400)
+
+        except TiposEvento.DoesNotExist:
+            return JsonResponse({
+                "ok": False,
+                "error": "El tipo de evento no existe o está inactivo."
+            }, status=400)
+
+        except AreasEvento.DoesNotExist:
+            return JsonResponse({
+                "ok": False,
+                "error": "El lugar no existe o está inactivo."
+            }, status=400)
+
+        except Exception as error:
+            import logging
+            logging.exception("Error al editar cotización")
+
+            return JsonResponse({
+                "ok": False,
+                "error": str(error)
+            }, status=500)
+
+    contexto = obtener_contexto_formulario_cotizacion()
+
+    observaciones_guardadas = cotizacion.observaciones or ""
+    paquete_meta = {}
+
+    if "[[PAQUETE_META]]" in observaciones_guardadas:
+        try:
+            json_meta = observaciones_guardadas.split(
+                "[[PAQUETE_META]]", 1
+            )[1].strip()
+            paquete_meta = json.loads(json_meta)
+        except (ValueError, json.JSONDecodeError):
+            paquete_meta = {}
+
+    detalles = DetalleCotizacion.objects.filter(
+        cotizacion=cotizacion
+    ).order_by("detalle_cotizacion_id")
+
+    datos_edicion = {
+        "cliente": cliente.nombre,
+        "telefono": cliente.telefono or "",
+        "correo": cliente.correo or "",
+        "tipo_evento": evento.tipo_evento.nombre,
+        "fecha_evento": evento.fecha_evento.isoformat(),
+        "hora_inicio": (
+            evento.hora_inicio.strftime("%H:%M")
+            if evento.hora_inicio else ""
+        ),
+        "hora_fin": (
+            evento.hora_fin.strftime("%H:%M")
+            if evento.hora_fin else ""
+        ),
+        "personas": evento.cantidad_adultos,
+        "cantidad_ninos": evento.cantidad_ninos,
+        "lugar": evento.area.nombre,
+        "observaciones": evento.observaciones or "",
+        "descuento": str(cotizacion.descuento),
+        "porcentaje_propina": str(cotizacion.porcentaje_propina),
+        "paquete_id": paquete_meta.get("paquete_id", ""),
+        "paquete_nombre": paquete_meta.get("paquete_nombre", ""),
+        "subpaquete_id": paquete_meta.get("subpaquete_id", ""),
+        "subpaquete_nombre": paquete_meta.get("subpaquete_nombre", ""),
+        "conceptos": [
+            {
+                "catalogo_id": detalle.producto_evento_id,
+                "nombre": detalle.concepto,
+                "tipo": detalle.descripcion or "",
+                "grupo": detalle.observaciones or "",
+                "cantidad": str(detalle.cantidad),
+                "precio": str(detalle.precio_unitario),
+                "unidad": detalle.unidad or "unidad",
+                "incluido": False,
+            }
+            for detalle in detalles
+        ],
+    }
+
+    contexto.update({
+        "modo_edicion": True,
+        "cotizacion": cotizacion,
+        "datos_edicion": json.dumps(
+            datos_edicion,
+            default=str,
+            ensure_ascii=False
+        ),
+    })
+
+    return render(request, "cotizacionNueva.html", contexto)

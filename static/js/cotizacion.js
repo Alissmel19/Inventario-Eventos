@@ -868,7 +868,8 @@ async function generarCotizacion() {
             precio: Number(concepto.precio),
             unidad: concepto.unidad,
             cantidad: Number(concepto.cantidad),
-            incluido: concepto.incluido === true
+            incluido: concepto.incluido === true,
+            grupo: concepto.grupo || "",
         })),
 
         subtotal: totales.subtotal,
@@ -914,7 +915,9 @@ async function generarCotizacion() {
             "\nTotal: " + dinero(resultado.total)
         );
 
-        window.location.href = "/eventos/";
+        window.location.href = window.EDITAR_COTIZACION
+            ? "/cotizaciones/"
+            : "/eventos/";
 
     } catch (error) {
         console.error("Error guardando cotización:", error);
@@ -927,12 +930,89 @@ async function generarCotizacion() {
     } finally {
         if (boton) {
             boton.disabled = false;
-            boton.textContent = "Generar cotización";
+            boton.textContent = window.EDITAR_COTIZACION
+                ? "Guardar cambios"
+                : "Generar cotización";
         }
     }
 }
 
 window.generarCotizacion = generarCotizacion;
+
+
+
+
+
+function inicializarEdicion() {
+    const datos = window.EDITAR_COTIZACION;
+
+    if (!datos) return;
+
+    const campos = {
+        cliente: datos.cliente,
+        telefono: datos.telefono,
+        correo: datos.correo,
+        tipoEvento: datos.tipo_evento,
+        fechaEvento: datos.fecha_evento,
+        horaInicio: datos.hora_inicio,
+        horaFin: datos.hora_fin,
+        personas: datos.personas,
+        cantidad_ninos: datos.cantidad_ninos,
+        lugarEvento: datos.lugar,
+        observaciones: datos.observaciones,
+        descuento: datos.descuento,
+        propina: datos.porcentaje_propina
+    };
+
+    Object.entries(campos).forEach(([id, valor]) => {
+        const campo = document.getElementById(id);
+
+        if (campo) {
+            campo.value = valor ?? "";
+        }
+    });
+
+    const paqueteId = String(datos.paquete_id || "");
+    const radio = obtenerRadioPaquete(paqueteId);
+
+    if (radio) {
+        radio.checked = true;
+        seleccionarPaquete(paqueteId);
+
+        if (datos.subpaquete_id) {
+            const selector = document.getElementById(
+                "subpaqueteSeleccionado"
+            );
+
+            if (selector) {
+                selector.value = String(datos.subpaquete_id);
+                seleccionarSubpaquete(datos.subpaquete_id);
+            }
+        }
+
+        const conceptosGuardados = (datos.conceptos || []).map(c => ({
+            catalogo_id: c.catalogo_id ?? null,
+            nombre: c.nombre,
+            tipo: c.tipo || "",
+            grupo: c.grupo || c.tipo || "",
+            precio: Number(c.precio || 0),
+            unidad: c.unidad || "unidad",
+            cantidad: Number(c.cantidad || 1),
+            incluido: c.incluido === true
+        }));
+
+        conceptos = [
+            ...conceptos.filter(c => c.incluido === true),
+            ...conceptosGuardados.filter(c => c.incluido !== true)
+        ];
+
+        renderizarConceptos();
+        filtrarCatalogo();
+        calcularTotales();
+    }
+
+    actualizarVisibilidadPropina();
+}
 
 /* =========================================================
    INICIALIZACIÓN
@@ -973,4 +1053,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 seleccionarPaquete(radio.value);
             });
         });
+
+    inicializarEdicion();
 });
