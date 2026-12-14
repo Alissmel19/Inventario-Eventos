@@ -548,6 +548,7 @@ class Pagos(models.Model):
         db_table = 'pagos'
         permissions = [
             ('validar_pagos', 'Puede aprobar o rechazar pagos'),
+            ('subir_dte_pago', 'Puede subir DTE de pagos'),
         ]
 
 class PaquetesEvento(models.Model):

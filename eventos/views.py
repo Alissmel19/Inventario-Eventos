@@ -22,7 +22,7 @@ from django.views.decorators.http import require_POST
 
 
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
 
 from .models import HabitacionesUnidades, DetalleHospedaje
 
@@ -101,62 +101,74 @@ from .models import (
 
 )
 
+
+def solo_administradores(view_func):
+    return user_passes_test(
+        lambda user: user.is_authenticated and (
+            user.is_superuser or
+            user.groups.filter(name="Administradores").exists()
+        ),
+        login_url="/login/"
+    )(view_func)
+
 # ============================================================
 
 # LOGIN
 
 # ============================================================
-
 def login_view(request):
 
     if request.user.is_authenticated:
-
+        if request.user.groups.filter(name="Cotizaciones").exists():
+            return redirect("lista_cotizaciones")
         return redirect("dashboard")
 
     if request.method == "POST":
 
         username = request.POST.get("username")
-
         password = request.POST.get("password")
 
         user = authenticate(
-
             request,
-
             username=username,
-
             password=password
-
         )
 
         if user is not None:
-
             login(request, user)
+
+            if user.groups.filter(name="Cotizaciones").exists():
+                return redirect("lista_cotizaciones")
 
             return redirect("dashboard")
 
         return render(
-
             request,
-
             "login.html",
-
-            {
-
-                "error": "Usuario o contraseña incorrectos."
-
-            }
-
+            {"error": "Usuario o contraseña incorrectos."}
         )
 
     return render(request, "login.html")
-
 # ============================================================
 
 # DASHBOARD GENERAL DaSGOEN 
 
 # ============================================================
+def acceso_cotizaciones(view_func):
+    return user_passes_test(
+        lambda user: (
+            user.is_authenticated and (
+                user.is_superuser or
+                user.groups.filter(
+                    name__in=["Administradores", "Cotizaciones"]
+                ).exists()
+            )
+        ),
+        login_url="/login/"
+    )(view_func)
+
 @login_required(login_url="/login/")
+@solo_administradores
 def dashboard(request):
     hoy = timezone.localdate()
     anio = hoy.year
@@ -1915,122 +1927,137 @@ def guardar_reserva_hospedaje(request):
 
 @login_required(login_url="/login/")
 def formulario_pago(request):
-    cotizaciones = (
-        Cotizaciones.objects
-        .filter(estado="Aceptada")
-        .select_related("evento")
-        .order_by("-fecha")
-    )
-
-    metodos_pago = MetodosPago.objects.filter(
-        estado=True
-    ).order_by("nombre")
-
-    datos_cotizaciones = []
-    for cotizacion in cotizaciones:
-        pagos = Pagos.objects.filter(
-            cotizacion=cotizacion
-        ).exclude(estado_pago="Rechazado")
-
-        total_registrado = sum((p.monto for p in pagos), Decimal("0.00"))
-        total_aprobado = sum(
-            (p.monto for p in pagos if p.estado_pago == "Aprobado"),
-            Decimal("0.00")
-        )
-        total_pendiente = sum(
-            (p.monto for p in pagos if p.estado_pago == "Pendiente"),
-            Decimal("0.00")
+        es_admin = (
+            request.user.is_superuser or
+            request.user.groups.filter(name="Administradores").exists()
         )
 
-        datos_cotizaciones.append({
-            "cotizacion": cotizacion,
-            "categoria": "Evento",
-            "total_aprobado": total_aprobado,
-            "total_pendiente_validacion": total_pendiente,
-            "monto_disponible_registrar": max(
-                Decimal("0.00"), cotizacion.total - total_registrado
-            ),
-        })
+        es_cotizaciones = request.user.groups.filter(
+            name="Cotizaciones"
+        ).exists()
 
-    datos_hospedajes = []
-    hospedajes = (
-        Hospedaje.objects
-        .filter(cotizacion__isnull=True)
-        .select_related("cliente")
-        .order_by("-fecha", "-id_hospedaje")
-    )
-
-    for hospedaje in hospedajes:
-        pagos = Pagos.objects.filter(
-            hospedaje=hospedaje
-        ).exclude(estado_pago="Rechazado")
-
-        abonado = sum(
-            (p.monto for p in pagos if p.estado_pago == "Aprobado"),
-            Decimal("0.00")
+        if not (es_admin or es_cotizaciones):
+            return JsonResponse({
+                "ok": False,
+                "error": "No tienes permiso para acceder."
+            }, status=403)
+        cotizaciones = (
+            Cotizaciones.objects
+            .filter(estado="Aceptada")
+            .select_related("evento")
+            .order_by("-fecha")
         )
-        pendiente = sum(
-            (p.monto for p in pagos if p.estado_pago == "Pendiente"),
-            Decimal("0.00")
+
+        metodos_pago = MetodosPago.objects.filter(
+            estado=True
+        ).order_by("nombre")
+
+        datos_cotizaciones = []
+        for cotizacion in cotizaciones:
+            pagos = Pagos.objects.filter(
+                cotizacion=cotizacion
+            ).exclude(estado_pago="Rechazado")
+
+            total_registrado = sum((p.monto for p in pagos), Decimal("0.00"))
+            total_aprobado = sum(
+                (p.monto for p in pagos if p.estado_pago == "Aprobado"),
+                Decimal("0.00")
+            )
+            total_pendiente = sum(
+                (p.monto for p in pagos if p.estado_pago == "Pendiente"),
+                Decimal("0.00")
+            )
+
+            datos_cotizaciones.append({
+                "cotizacion": cotizacion,
+                "categoria": "Evento",
+                "total_aprobado": total_aprobado,
+                "total_pendiente_validacion": total_pendiente,
+                "monto_disponible_registrar": max(
+                    Decimal("0.00"), cotizacion.total - total_registrado
+                ),
+            })
+
+        datos_hospedajes = []
+        hospedajes = (
+            Hospedaje.objects
+            .filter(cotizacion__isnull=True)
+            .select_related("cliente")
+            .order_by("-fecha", "-id_hospedaje")
         )
-        total = hospedaje.total or Decimal("0.00")
-        registrado = abonado + pendiente
 
-        datos_hospedajes.append({
-            "hospedaje": hospedaje,
-            "cliente_nombre": hospedaje.cliente.nombre if hospedaje.cliente else "Sin cliente",
-            "total_aprobado": abonado,
-            "total_pendiente_validacion": pendiente,
-            "monto_disponible_registrar": max(Decimal("0.00"), total - registrado),
-        })
-    # El template registrar_pago.html consume una única lista:
-    # datos_operaciones. Unificamos eventos y reservas directas aquí.
-    datos_operaciones = []
+        for hospedaje in hospedajes:
+            pagos = Pagos.objects.filter(
+                hospedaje=hospedaje
+            ).exclude(estado_pago="Rechazado")
 
-    for item in datos_cotizaciones:
-        cotizacion = item["cotizacion"]
-        evento = cotizacion.evento if cotizacion.evento_id else None
-        cliente_nombre = (
-            evento.cliente.nombre
-            if evento and evento.cliente
-            else "Sin cliente"
+            abonado = sum(
+                (p.monto for p in pagos if p.estado_pago == "Aprobado"),
+                Decimal("0.00")
+            )
+            pendiente = sum(
+                (p.monto for p in pagos if p.estado_pago == "Pendiente"),
+                Decimal("0.00")
+            )
+            total = hospedaje.total or Decimal("0.00")
+            registrado = abonado + pendiente
+
+            datos_hospedajes.append({
+                "hospedaje": hospedaje,
+                "cliente_nombre": hospedaje.cliente.nombre if hospedaje.cliente else "Sin cliente",
+                "total_aprobado": abonado,
+                "total_pendiente_validacion": pendiente,
+                "monto_disponible_registrar": max(Decimal("0.00"), total - registrado),
+            })
+        # El template registrar_pago.html consume una única lista:
+        # datos_operaciones. Unificamos eventos y reservas directas aquí.
+        datos_operaciones = []
+
+        for item in datos_cotizaciones:
+            cotizacion = item["cotizacion"]
+            evento = cotizacion.evento if cotizacion.evento_id else None
+            cliente_nombre = (
+                evento.cliente.nombre
+                if evento and evento.cliente
+                else "Sin cliente"
+            )
+            datos_operaciones.append({
+                "valor": str(cotizacion.cotizacion_id),
+                "categoria": "Evento",
+                "total": cotizacion.total or Decimal("0.00"),
+                "total_aprobado": item["total_aprobado"],
+                "total_pendiente": item["total_pendiente_validacion"],
+                "disponible": item["monto_disponible_registrar"],
+                "referencia": cotizacion.numero_cotizacion or f"COT-{cotizacion.cotizacion_id}",
+                "cliente": cliente_nombre,
+                "estancia": "",
+            })
+
+            if es_admin:
+                for item in datos_hospedajes:
+                    hospedaje = item["hospedaje"]
+                    datos_operaciones.append({
+                        "valor": f"H-{hospedaje.id_hospedaje}",
+                        "categoria": "Hospedaje",
+                        "total": hospedaje.total or Decimal("0.00"),
+                        "total_aprobado": item["total_aprobado"],
+                        "total_pendiente": item["total_pendiente_validacion"],
+                        "disponible": item["monto_disponible_registrar"],
+                        "referencia": f"RES-{hospedaje.id_hospedaje}",
+                        "cliente": item["cliente_nombre"],
+                        "estancia": "",
+                    })
+
+        return render(
+            request,
+            "registrar_pago.html",
+            {
+                "datos_cotizaciones": datos_cotizaciones,
+                "datos_hospedajes": datos_hospedajes,
+                "datos_operaciones": datos_operaciones,
+                "metodos_pago": metodos_pago,
+            }
         )
-        datos_operaciones.append({
-            "valor": str(cotizacion.cotizacion_id),
-            "categoria": "Evento",
-            "total": cotizacion.total or Decimal("0.00"),
-            "total_aprobado": item["total_aprobado"],
-            "total_pendiente": item["total_pendiente_validacion"],
-            "disponible": item["monto_disponible_registrar"],
-            "referencia": cotizacion.numero_cotizacion or f"COT-{cotizacion.cotizacion_id}",
-            "cliente": cliente_nombre,
-            "estancia": "",
-        })
-
-    for item in datos_hospedajes:
-        hospedaje = item["hospedaje"]
-        datos_operaciones.append({
-            "valor": f"H-{hospedaje.id_hospedaje}",
-            "categoria": "Hospedaje",
-            "total": hospedaje.total or Decimal("0.00"),
-            "total_aprobado": item["total_aprobado"],
-            "total_pendiente": item["total_pendiente_validacion"],
-            "disponible": item["monto_disponible_registrar"],
-            "referencia": f"RES-{hospedaje.id_hospedaje}",
-            "cliente": item["cliente_nombre"],
-            "estancia": "",
-        })
-
-    return render(
-        request,
-        "registrar_pago.html",
-        {
-            "datos_cotizaciones": datos_cotizaciones,
-            "datos_hospedajes": datos_hospedajes,
-            "datos_operaciones": datos_operaciones,
-            "metodos_pago": metodos_pago,
-        }
-    )
 
 
 @login_required(login_url="/login/")
@@ -2211,6 +2238,7 @@ def registrar_pago(request):
         return JsonResponse({"ok": False, "error": "Ocurrió un error al registrar el pago. Revisa los registros del servidor."}, status=500)
 
 @login_required(login_url="/login/")
+@acceso_cotizaciones
 def lista_cotizaciones(request):
     cotizaciones = Cotizaciones.objects.all().order_by("-fecha_creacion")
 
@@ -2264,6 +2292,13 @@ def lista_cotizaciones(request):
             "cliente_nombre": cliente_nombre,
         })
 
+        puede_ver_pagos = (
+            request.user.is_superuser or
+            request.user.groups.filter(
+                name__in=["Administradores", "Cotizaciones"]
+            ).exists()
+        )
+
     return render(
         request,
         "cotizaciones.html",
@@ -2276,12 +2311,14 @@ def lista_cotizaciones(request):
                 "Borrador", "Enviada", "Aceptada",
                 "Rechazada", "Vencida", "Cancelada"
             ],
+            "puede_ver_pagos": puede_ver_pagos,
         }
     )
 
 
 @login_required(login_url="/login/")
 @require_POST
+@acceso_cotizaciones
 def actualizar_estado_cotizacion(request, cotizacion_id):
     estado_nuevo = request.POST.get("estado", "").strip()
 
@@ -2308,6 +2345,7 @@ def actualizar_estado_cotizacion(request, cotizacion_id):
 
 
 @login_required(login_url="/login/")
+@acceso_cotizaciones
 def detalle_cotizacion(request, cotizacion_id):
     cotizacion = get_object_or_404(
         Cotizaciones,
@@ -3632,6 +3670,7 @@ def editar_cotizacion(request, cotizacion_id):
 
 @login_required(login_url="/login/")
 @require_POST
+@acceso_cotizaciones
 def eliminar_cotizacion(request, cotizacion_id):
     cotizacion = get_object_or_404(
         Cotizaciones,
@@ -3675,9 +3714,14 @@ def eliminar_cotizacion(request, cotizacion_id):
 
 @login_required(login_url="/login/")
 def pagos_cotizacion_json(request, cotizacion_id):
-    if not request.user.has_perm("eventos.validar_pagos"):
+    if not (
+        request.user.is_superuser or
+        request.user.groups.filter(
+            name__in=["Administradores", "Cotizaciones"]
+        ).exists()
+    ):
         return JsonResponse(
-            {"ok": False, "error": "No tienes permiso para validar pagos."},
+            {"ok": False, "error": "No tienes permiso para consultar estos pagos."},
             status=403
         )
 
@@ -3770,32 +3814,43 @@ def pagos_cotizacion_json(request, cotizacion_id):
 @login_required(login_url="/login/")
 @require_POST
 def validar_pago(request, pago_id):
-    if not request.user.has_perm("eventos.validar_pagos"):
-        return JsonResponse({
-            "ok": False,
-            "error": "No tienes permiso para validar pagos."
-        }, status=403)
 
-    decision = request.POST.get("decision", "").strip()
-    observacion = request.POST.get("observacion", "").strip()
+    es_admin = (
+        request.user.is_superuser or
+        request.user.groups.filter(name="Administradores").exists()
+    )
 
-    if decision not in ("Aprobado", "Rechazado"):
-        return JsonResponse({
-            "ok": False,
-            "error": "La decisión no es válida."
-        }, status=400)
-
-    if decision == "Rechazado" and not observacion:
-        return JsonResponse({
-            "ok": False,
-            "error": "Debes indicar el motivo del rechazo."
-        }, status=400)
+    es_cotizaciones = request.user.groups.filter(
+        name="Cotizaciones"
+    ).exists()
 
     try:
         with transaction.atomic():
             pago = Pagos.objects.select_for_update().get(
                 pago_id=pago_id
             )
+
+            if not es_admin:
+                if not es_cotizaciones or not pago.cotizacion_id:
+                    return JsonResponse({
+                        "ok": False,
+                        "error": "No tienes permiso para validar este pago."
+                    }, status=403)
+
+            decision = request.POST.get("decision", "").strip()
+            observacion = request.POST.get("observacion", "").strip()
+
+            if decision not in ("Aprobado", "Rechazado"):
+                return JsonResponse({
+                    "ok": False,
+                    "error": "La decisión no es válida."
+                }, status=400)
+
+            if decision == "Rechazado" and not observacion:
+                return JsonResponse({
+                    "ok": False,
+                    "error": "Debes indicar el motivo del rechazo."
+                }, status=400)
 
             if pago.estado_pago != "Pendiente":
                 return JsonResponse({
@@ -3805,22 +3860,14 @@ def validar_pago(request, pago_id):
 
             pago.estado_pago = decision
             pago.observaciones = (
-                observacion
-                if decision == "Rechazado"
+                observacion if decision == "Rechazado"
                 else "Pago aprobado por el personal."
             )
-            pago.save(update_fields=[
-                "estado_pago",
-                "observaciones"
-            ])
+            pago.save(update_fields=["estado_pago", "observaciones"])
 
         return JsonResponse({
             "ok": True,
-            "mensaje": (
-                "Pago aprobado correctamente."
-                if decision == "Aprobado"
-                else "Pago rechazado correctamente."
-            ),
+            "mensaje": "Pago actualizado correctamente.",
             "estado_pago": decision
         })
 
@@ -3830,11 +3877,11 @@ def validar_pago(request, pago_id):
             "error": "No se encontró el pago."
         }, status=404)
 
-    
+
 @login_required(login_url="/login/")
 @require_POST
 def subir_dte_pago(request, pago_id):
-    if not request.user.has_perm("eventos.validar_pagos"):
+    if not request.user.has_perm("eventos.subir_dte_pago"):
         return JsonResponse({
             "ok": False,
             "error": "No tienes permiso para subir DTE."
@@ -3842,6 +3889,32 @@ def subir_dte_pago(request, pago_id):
 
     numero_dte = request.POST.get("numero_dte", "").strip()
     archivo_dte = request.FILES.get("archivo_dte")
+    es_admin = (
+        request.user.is_superuser or
+        request.user.groups.filter(
+            name="Administradores"
+        ).exists()
+    )
+
+    es_cotizaciones = request.user.groups.filter(
+        name="Cotizaciones"
+    ).exists()
+
+    if not (es_admin or es_cotizaciones):
+        return JsonResponse({
+            "ok": False,
+            "error": "No tienes permiso para registrar pagos."
+        }, status=403)
+
+    if not es_admin and (
+        seleccion.startswith("H-") or
+        request.FILES.get("archivo_dte") or
+        request.POST.get("numero_dte", "").strip()
+    ):
+        return JsonResponse({
+            "ok": False,
+            "error": "No tienes permiso para registrar hospedajes ni subir DTE."
+        }, status=403)
 
     if not numero_dte:
         return JsonResponse({
@@ -4138,6 +4211,7 @@ def rechazar_reserva_web(request, reserva_id):
 
 
 @login_required(login_url="/login/")
+@acceso_cotizaciones
 def editar_cotizacion(request, cotizacion_id):
     cotizacion = get_object_or_404(
         Cotizaciones.objects.select_related(
